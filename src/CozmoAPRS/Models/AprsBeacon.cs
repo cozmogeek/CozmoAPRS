@@ -1,0 +1,18 @@
+namespace CozmoAPRS.Models;
+
+public sealed class AprsBeacon
+{
+    public required string Callsign { get; init; }
+    public string? Comment { get; init; }
+    public string? Location { get; init; }
+    public string? Path { get; init; }
+    public DateTimeOffset TimestampUtc { get; init; } = UtcTimestamp.Now;
+    public bool IsOutgoing { get; init; }
+
+    public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
+
+    public string Summary =>
+        string.IsNullOrWhiteSpace(Comment)
+            ? $"{Callsign} @ {TimestampDisplay}"
+            : $"{Callsign}: {Comment} @ {TimestampDisplay}";
+}

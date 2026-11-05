@@ -1,0 +1,83 @@
+CozmoAPRS
+
+APRS client application
+A lightweight configurable APRS application for Satellite APRS operations.
+0) Needs to be buildable for Windows or Linux (Debian and Fedora). Not sure what kind of gui libraries support both or what language it should be. C# would be nice if that is Linux capable.
+1) Needs to support sending data to/from a TCP/IP TNC with provisions to connect other types of TNCs later.
+2) No map required. 
+3) Initial version doesn't need GPS support.
+
+4) APRS Config panel with the following fields for the user:
+Callsign (required or it should block the ability to transmit)
+Location (Validated GPS coordinates in whatever format APRS requires)
+Path: Including a default of ARISS,DP0SNX
+ when the path is saved with the OK button it should be added to the listbox so that in the future any previously used paths are in the list. 
+The listbox should also include by default: 
+ARISS,DP0SNX
+WIDE1-1, WIDE2-2
+WIDE1-1
+WIDE1-1, WIDE2-2
+APRSAT
+ARISS
+TCPIP
+
+A checkbox that says "Send message acknowledgements" that is checked by default.
+
+A retry settings section:
+"Retry messages up to [] times" numeric text box. Limits number of retries to send a message that isn't acknowledged. Default 3. Use 0 to disable sending ACKs back to the sender.
+"Retry Delay (seconds)" text box with numeric requirement (Default 15 seconds)
+These retry settings are used if a user sends a message directly to another person but doesn't receive an ack.
+
+if a user clicks the delete button with a path highlighted it should be removed from the list. Any new paths typed in should be saved in the list so they can be easily switched to later.
+
+5) Config panel for TNC. It should support Network KISS servers and serial TNCs.
+
+Network KISS mode Settings:
+TCP/IP Address and port (default 127.0.0.1 port 8100)
+KISS TX Port (defaults to 0)
+Automatically Reconnect Checkbox (default checked).
+
+
+Serial KISS mode Settings:
+com port
+serial speed (default 9600) but pre-populated with the typical serial port speeds
+data bits (default 8)
+parity (default None)
+Stop bits (default 1)
+Flow Control (default Hardware), Xon Xoff, Xon Xoff and hardware, None
+RF Speed (default 1200), 9600
+EOL char (default CR), LF
+
+6) APRS-IS config panel
+"Enable RF to iGate" checkbox default checked
+APRS-IS Passcode text box, required to send data to APRS-IS
+"APRS-IS Server" address listbox populated with noam.aprs2.net (default), soam.aprs2.net, euro.aprs2.net, asia.aprs2.net, aunz.aprs2.net, rotate.aprs2.net
+"Server UDP Port" textbox with default 14580. Must be numeric.
+"Connect APRS-IS automatically" checkbox default checked.  If it is checked it should auto connect to the server when the program starts.
+7) All times shown in the program should be in UTC time and indicated with a Z at the end.
+8) Messaging UX is RF/TNC-heard only. Clarified RF→iGate policy ("Enable RF to iGate"):
+   - Do NOT send the user's own locally transmitted messages directly to APRS-IS over TCP.
+   - DO iGate packets heard over RF from the TNC (satellite/terrestrial digipeaters, other stations).
+   - DO iGate the user's own messages if they are heard again via RF after being repeated
+     (satellite or digipeater) back to the TNC.
+9) No receiving/display of messages sourced from the APRS-IS service. Inbox/history stay RF/TNC-heard only.
+   This is intended for listening to satellites or regular terrestrial APRS only.
+10) messages received between any 2 users should be shown grouped together in a threaded format. Maybe that node in the tree should say CA1SGN & SI2GN aka both callsigns in alphabetical order so they stay correlated when more messages arrive from both users.
+11) message history window should show every heard or sent message with date and time stamps (UTC). Newest entries on the bottom, so a simple text box with scrollbar is probably sufficient.
+
+
+
+Main UI:
+The entire program should be modern looking with a dark mode theme by default.
+Bottom status bar should contain stoplight buttons like Skyroof. They can be clicked to enable/disable those features on the fly.
+A light for APRS-IS. If it's connect it should be green and say "APRS-IS Connected to [server name]
+A light for TNC. with state Connected, Disconnected, or Connecting.  It should have some kind of keepalive mechanism to notice if the connection is broken. If auto reconnect is enabled in the options it should reconnect as soon as it notices the connection is gone.
+
+Since APRS is a messaging system the entire thing should have a feel similar to outlook or Discord.
+There should be a left panel that has a tree structure showing Messages in one root of the tree and Beacons below that. The items below each of those sections should be the callsigns of the sender of those messages.
+Below that should be an outbox that shows messages sent by the user, also sorted by callsign.  When you click a message you should be able to view it in a larger panel in the center of the screen.
+
+A dedicated Send Beacon button should be easily accessible, along with a send message button.
+The send message panel should have a combo box test/listbox to set the To address. It should remember previously used callsigns and auto-complete them while typing, or allow them to be selected in the list. Callsigns should be hyperlinks in the UI so that if you see a beacon or message from someone you can double-click the name to create a new message to that callsign.
+There should also be a reply button to any received messages sent to your own callsign that opens the send message panel with the TO callsign already filled in.
+Messages sent directly to you should be in a separate node in the tree at the very top showing only the other person's callsign. any replies the user sends back to that callsign should be added as nodes in the list so the entire conversation is shown.

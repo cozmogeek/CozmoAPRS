@@ -1,0 +1,56 @@
+namespace CozmoAPRS.Models.Settings;
+
+public enum TncMode
+{
+    NetworkKiss,
+    SerialKiss
+}
+
+public enum SerialParityOption
+{
+    None,
+    Odd,
+    Even,
+    Mark,
+    Space
+}
+
+public enum SerialFlowControlOption
+{
+    Hardware,
+    XonXoff,
+    XonXoffAndHardware,
+    None
+}
+
+public enum EolCharOption
+{
+    CR,
+    LF
+}
+
+public sealed class TncSettings
+{
+    public TncMode Mode { get; set; } = TncMode.NetworkKiss;
+
+    // Network KISS
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 8100;
+    public int KissTxPort { get; set; }
+    public bool AutoReconnect { get; set; } = true;
+
+    // Serial KISS
+    public string ComPort { get; set; } = string.Empty;
+    public int BaudRate { get; set; } = 9600;
+    public int DataBits { get; set; } = 8;
+    public SerialParityOption Parity { get; set; } = SerialParityOption.None;
+    public int StopBits { get; set; } = 1;
+    public SerialFlowControlOption FlowControl { get; set; } = SerialFlowControlOption.Hardware;
+    public int RfSpeed { get; set; } = 1200;
+    public EolCharOption EolChar { get; set; } = EolCharOption.CR;
+
+    public static IReadOnlyList<int> CommonBaudRates { get; } =
+        [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
+
+    public static IReadOnlyList<int> RfSpeeds { get; } = [1200, 9600];
+}

@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CozmoAPRS.ViewModels"
+        x:Class="CozmoAPRS.Views.SendMessageWindow"
+        x:DataType="vm:SendMessageViewModel"
+        Title="Send Message"
+        Width="480" Height="360"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding Error}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="240" TextWrapping="Wrap" />
+            <Button Content="Send" Width="90" Click="OnSendClick" />
+            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        </StackPanel>
+
+        <StackPanel Spacing="10">
+            <TextBlock Text="To" FontWeight="SemiBold" />
+            <AutoCompleteBox ItemsSource="{Binding RecentCallsigns}"
+                             Text="{Binding ToCallsign}"
+                             FilterMode="ContainsOrdinal"
+                             PlaceholderText="Callsign" />
+
+            <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <TextBox Text="{Binding Body}"
+                     AcceptsReturn="True"
+                     Height="140"
+                     TextWrapping="Wrap" />
+
+            <TextBlock Text="Messages are sent via RF (TNC) only. They are iGated only if heard again over RF."
+                       Opacity="0.7"
+                       TextWrapping="Wrap"
+                       FontSize="12" />
+        </StackPanel>
+    </DockPanel>
+</Window>

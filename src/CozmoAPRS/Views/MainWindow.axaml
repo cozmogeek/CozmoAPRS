@@ -1,0 +1,161 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:conv="using:CozmoAPRS.Converters"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
+        x:Class="CozmoAPRS.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        x:Name="RootWindow"
+        Icon="/Assets/avalonia-logo.ico"
+        Width="1100" Height="700"
+        MinWidth="900" MinHeight="560"
+        Title="CozmoAPRS">
+
+    <Design.DataContext>
+        <vm:MainViewModel />
+    </Design.DataContext>
+
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="E_xit" Click="OnExitClick" />
+            </MenuItem>
+            <MenuItem Header="_Config">
+                <MenuItem Header="_APRS…"
+                          Command="{Binding OpenAprsConfigCommand}"
+                          CommandParameter="{Binding #RootWindow}" />
+                <MenuItem Header="_TNC…"
+                          Command="{Binding OpenTncConfigCommand}"
+                          CommandParameter="{Binding #RootWindow}" />
+                <MenuItem Header="APRS-_IS…"
+                          Command="{Binding OpenAprsIsConfigCommand}"
+                          CommandParameter="{Binding #RootWindow}" />
+            </MenuItem>
+        </Menu>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="#1A1A1A"
+                BorderBrush="#333"
+                BorderThickness="0,1,0,0"
+                Padding="8,6">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10" Grid.Column="0">
+                    <Button Classes="status-light"
+                            Command="{Binding ToggleAprsIsCommand}"
+                            ToolTip.Tip="Click to enable/disable APRS-IS">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse Width="12" Height="12"
+                                     Fill="{Binding AprsIsState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                            <TextBlock Text="{Binding AprsIsStatusText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="status-light"
+                            Command="{Binding ToggleTncCommand}"
+                            ToolTip.Tip="Click to connect/disconnect TNC">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse Width="12" Height="12"
+                                     Fill="{Binding TncState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                            <TextBlock Text="{Binding TncStatusText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock Grid.Column="3"
+                           Text="{Binding StatusClock}"
+                           VerticalAlignment="Center"
+                           Classes="muted"
+                           Margin="12,0,0,0" />
+            </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Top" Padding="8" Background="#222">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Send Message"
+                        Command="{Binding OpenSendMessageCommand}"
+                        CommandParameter="{Binding #RootWindow}" />
+                <Button Content="Send Beacon"
+                        Command="{Binding SendBeaconCommand}" />
+                <Button Content="Reply"
+                        IsEnabled="{Binding CanReply}"
+                        Command="{Binding ReplyCommand}"
+                        CommandParameter="{Binding #RootWindow}" />
+                <Separator />
+                <Button Content="APRS Config"
+                        Command="{Binding OpenAprsConfigCommand}"
+                        CommandParameter="{Binding #RootWindow}" />
+                <Button Content="TNC Config"
+                        Command="{Binding OpenTncConfigCommand}"
+                        CommandParameter="{Binding #RootWindow}" />
+                <Button Content="APRS-IS Config"
+                        Command="{Binding OpenAprsIsConfigCommand}"
+                        CommandParameter="{Binding #RootWindow}" />
+            </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="280,*" Margin="0">
+            <Border Grid.Column="0"
+                    BorderBrush="#333"
+                    BorderThickness="0,0,1,0"
+                    Background="#1E1E1E">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Traffic"
+                               FontWeight="SemiBold"
+                               Margin="12,10,12,6" />
+                    <TreeView ItemsSource="{Binding RootNodes}"
+                              SelectedItem="{Binding SelectedNode}"
+                              Margin="4"
+                              DoubleTapped="OnTreeDoubleTapped">
+                        <TreeView.ItemTemplate>
+                            <TreeDataTemplate ItemsSource="{Binding Children}">
+                                <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" />
+                            </TreeDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="*,180">
+                <DockPanel Grid.Row="0" Margin="12">
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="{Binding DetailTitle}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8" />
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Double-click a callsign in the tree to compose a message."
+                               Classes="muted"
+                               Margin="0,0,0,8"
+                               FontSize="12" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <TextBlock Text="{Binding DetailBody}"
+                                   TextWrapping="Wrap"
+                                   FontFamily="Consolas, Courier New, monospace" />
+                    </ScrollViewer>
+                </DockPanel>
+
+                <Border Grid.Row="1"
+                        BorderBrush="#333"
+                        BorderThickness="0,1,0,0"
+                        Background="#181818"
+                        Padding="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Message history (UTC)"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6" />
+                        <TextBox Text="{Binding HistoryText}"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 FontFamily="Consolas, Courier New, monospace"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

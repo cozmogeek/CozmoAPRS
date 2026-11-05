@@ -1,0 +1,456 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CozmoAPRS.Models;
+using CozmoAPRS.Services;
+using CozmoAPRS.Views;
+
+namespace CozmoAPRS.ViewModels;
+
+public partial class MainViewModel : ViewModelBase
+{
+    private readonly AppServices _services;
+
+    [ObservableProperty]
+    private string _detailTitle = "Select a conversation, message, or beacon";
+
+    [ObservableProperty]
+    private string _detailBody = string.Empty;
+
+    [ObservableProperty]
+    private string _historyText = string.Empty;
+
+    [ObservableProperty]
+    private string _statusClock = UtcTimestamp.NowFormatted();
+
+    [ObservableProperty]
+    private string _aprsIsStatusText = "APRS-IS Disconnected";
+
+    [ObservableProperty]
+    private string _tncStatusText = "TNC Disconnected";
+
+    [ObservableProperty]
+    private ConnectionState _aprsIsState = ConnectionState.Disconnected;
+
+    [ObservableProperty]
+    private ConnectionState _tncState = ConnectionState.Disconnected;
+
+    [ObservableProperty]
+    private TreeNodeViewModel? _selectedNode;
+
+    [ObservableProperty]
+    private bool _canReply;
+
+    [ObservableProperty]
+    private string? _replyCallsign;
+
+    public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
+
+    private readonly TreeNodeViewModel _directInbox;
+    private readonly TreeNodeViewModel _messagesRoot;
+    private readonly TreeNodeViewModel _beaconsRoot;
+    private readonly TreeNodeViewModel _outboxRoot;
+    private readonly DispatcherTimer _clockTimer;
+
+    public MainViewModel() : this(new AppServices())
+    {
+    }
+
+    public MainViewModel(AppServices services)
+    {
+        _services = services;
+
+        _directInbox = new TreeNodeViewModel { Title = "Direct Inbox", NodeKind = "group", IsExpanded = true };
+        _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true };
+        _beaconsRoot = new TreeNodeViewModel { Title = "Beacons", NodeKind = "group", IsExpanded = true };
+        _outboxRoot = new TreeNodeViewModel { Title = "Outbox", NodeKind = "group", IsExpanded = true };
+
+        RootNodes.Add(_directInbox);
+        RootNodes.Add(_messagesRoot);
+        RootNodes.Add(_beaconsRoot);
+        RootNodes.Add(_outboxRoot);
+
+        _services.Tnc.StateChanged += (_, _) => RefreshConnectionStatus();
+        _services.AprsIs.StateChanged += (_, _) => RefreshConnectionStatus();
+        _services.Messages.Changed += (_, _) => Dispatcher.UIThread.Post(RebuildTree);
+
+        _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _clockTimer.Tick += (_, _) => StatusClock = UtcTimestamp.NowFormatted();
+        _clockTimer.Start();
+
+        SeedDemoTraffic();
+        RebuildTree();
+        RefreshConnectionStatus();
+        _ = _services.StartAsync();
+    }
+
+    public AppServices Services => _services;
+
+    partial void OnSelectedNodeChanged(TreeNodeViewModel? value)
+    {
+        CanReply = false;
+        ReplyCallsign = null;
+
+        if (value?.Payload is AprsMessage msg)
+        {
+            DetailTitle = $"{msg.FromCallsign} → {msg.ToCallsign}  ({msg.TimestampDisplay})";
+            DetailBody = msg.Body;
+            var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+            if (!string.IsNullOrEmpty(myCall) &&
+                string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+                !msg.IsOutgoing)
+            {
+                CanReply = true;
+                ReplyCallsign = msg.FromCallsign;
+            }
+        }
+        else if (value?.Payload is AprsBeacon beacon)
+        {
+            DetailTitle = $"{beacon.Callsign}  ({beacon.TimestampDisplay})";
+            DetailBody = beacon.Summary + (string.IsNullOrWhiteSpace(beacon.Path) ? "" : $"\nPath: {beacon.Path}");
+            CanReply = true;
+            ReplyCallsign = beacon.Callsign;
+        }
+        else if (value is { NodeKind: "thread" or "direct" or "outbox-call" })
+        {
+            DetailTitle = value.Title;
+            DetailBody = value.Detail ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(value.Callsign))
+            {
+                CanReply = true;
+                ReplyCallsign = value.Callsign;
+            }
+        }
+        else
+        {
+            DetailTitle = value?.Title ?? "Select a conversation, message, or beacon";
+            DetailBody = value?.Detail ?? string.Empty;
+        }
+
+        RefreshHistoryText();
+    }
+
+    [RelayCommand]
+    private async Task ToggleAprsIsAsync()
+    {
+        if (_services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting)
+        {
+            _services.AprsIs.SetEnabled(false);
+            await _services.AprsIs.DisconnectAsync();
+        }
+        else
+        {
+            _services.AprsIs.SetEnabled(true);
+            await _services.AprsIs.ConnectAsync();
+        }
+        RefreshConnectionStatus();
+    }
+
+    [RelayCommand]
+    private async Task ToggleTncAsync()
+    {
+        if (_services.Tnc.State is ConnectionState.Connected or ConnectionState.Connecting)
+        {
+            _services.Tnc.SetEnabled(false);
+            await _services.Tnc.DisconnectAsync();
+        }
+        else
+        {
+            _services.Tnc.SetEnabled(true);
+            await _services.Tnc.ConnectAsync();
+        }
+        RefreshConnectionStatus();
+    }
+
+    [RelayCommand]
+    private async Task SendBeaconAsync()
+    {
+        try
+        {
+            await _services.Messages.SendBeaconAsync();
+        }
+        catch (Exception ex)
+        {
+            DetailTitle = "Beacon failed";
+            DetailBody = ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenSendMessageAsync(Window? owner)
+    {
+        await ShowSendMessageAsync(owner, prefillTo: null);
+    }
+
+    [RelayCommand]
+    private async Task ReplyAsync(Window? owner)
+    {
+        await ShowSendMessageAsync(owner, ReplyCallsign);
+    }
+
+    [RelayCommand]
+    private async Task OpenMessageForCallsignAsync(Window? owner)
+    {
+        var call = SelectedNode?.Callsign ?? ReplyCallsign;
+        await ShowSendMessageAsync(owner, call);
+    }
+
+    [RelayCommand]
+    private async Task OpenAprsConfigAsync(Window? owner)
+    {
+        var vm = new AprsConfigViewModel(_services.Settings);
+        var win = new AprsConfigWindow { DataContext = vm };
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
+        RebuildTree();
+    }
+
+    [RelayCommand]
+    private async Task OpenTncConfigAsync(Window? owner)
+    {
+        var vm = new TncConfigViewModel(_services.Settings);
+        var win = new TncConfigWindow { DataContext = vm };
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
+
+        // Reconnect with new settings if auto-reconnect is on.
+        if (_services.Settings.Current.Tnc.AutoReconnect && _services.Tnc.IsEnabled)
+            _ = _services.Tnc.ConnectAsync();
+    }
+
+    [RelayCommand]
+    private async Task OpenAprsIsConfigAsync(Window? owner)
+    {
+        var vm = new AprsIsConfigViewModel(_services.Settings);
+        var win = new AprsIsConfigWindow { DataContext = vm };
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
+
+        if (_services.Settings.Current.AprsIs.ConnectAutomatically && _services.AprsIs.IsEnabled)
+            _ = _services.AprsIs.ConnectAsync();
+    }
+
+    private async Task ShowSendMessageAsync(Window? owner, string? prefillTo)
+    {
+        var vm = new SendMessageViewModel(_services.Settings, _services.Messages, prefillTo);
+        var win = new SendMessageWindow { DataContext = vm };
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
+    }
+
+    private void RefreshConnectionStatus()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            AprsIsState = _services.AprsIs.State;
+            AprsIsStatusText = _services.AprsIs.StatusText;
+            TncState = _services.Tnc.State;
+            TncStatusText = _services.Tnc.StatusText;
+        });
+    }
+
+    private void RefreshHistoryText()
+    {
+        HistoryText = string.Join(Environment.NewLine, _services.Messages.HistoryLines);
+    }
+
+    private void RebuildTree()
+    {
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+
+        _directInbox.Children.Clear();
+        _messagesRoot.Children.Clear();
+        _beaconsRoot.Children.Clear();
+        _outboxRoot.Children.Clear();
+
+        var direct = _services.Messages.Messages
+            .Where(m => !string.IsNullOrEmpty(myCall) &&
+                        (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+                         (m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .GroupBy(m =>
+            {
+                if (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+                    return m.FromCallsign.ToUpperInvariant();
+                return m.ToCallsign.ToUpperInvariant();
+            })
+            .OrderBy(g => g.Key);
+
+        foreach (var group in direct)
+        {
+            var node = new TreeNodeViewModel
+            {
+                Title = group.Key,
+                NodeKind = "direct",
+                Callsign = group.Key,
+                IsExpanded = true,
+                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+            };
+            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            {
+                node.Children.Add(new TreeNodeViewModel
+                {
+                    Title = $"{msg.TimestampDisplay}  {(msg.IsOutgoing ? "You" : msg.FromCallsign)}: {Truncate(msg.Body, 40)}",
+                    NodeKind = "message",
+                    Callsign = group.Key,
+                    Payload = msg
+                });
+            }
+            _directInbox.Children.Add(node);
+        }
+
+        var overheard = _services.Messages.Messages
+            .Where(m => string.IsNullOrEmpty(myCall) ||
+                        (!string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+                         !(m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .GroupBy(m => AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign))
+            .OrderBy(g => g.Key);
+
+        foreach (var group in overheard)
+        {
+            var node = new TreeNodeViewModel
+            {
+                Title = group.Key,
+                NodeKind = "thread",
+                IsExpanded = false,
+                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+            };
+            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            {
+                node.Children.Add(new TreeNodeViewModel
+                {
+                    Title = $"{msg.TimestampDisplay}  {msg.FromCallsign} → {msg.ToCallsign}: {Truncate(msg.Body, 40)}",
+                    NodeKind = "message",
+                    Payload = msg
+                });
+            }
+            _messagesRoot.Children.Add(node);
+        }
+
+        foreach (var beaconGroup in _services.Messages.Beacons
+                     .GroupBy(b => b.Callsign.ToUpperInvariant())
+                     .OrderBy(g => g.Key))
+        {
+            var node = new TreeNodeViewModel
+            {
+                Title = beaconGroup.Key,
+                NodeKind = "beacon-call",
+                Callsign = beaconGroup.Key,
+                IsExpanded = false
+            };
+            foreach (var beacon in beaconGroup.OrderBy(b => b.TimestampUtc))
+            {
+                node.Children.Add(new TreeNodeViewModel
+                {
+                    Title = $"{beacon.TimestampDisplay}  {Truncate(beacon.Comment ?? "", 48)}",
+                    NodeKind = "beacon",
+                    Callsign = beacon.Callsign,
+                    Payload = beacon
+                });
+            }
+            _beaconsRoot.Children.Add(node);
+        }
+
+        var outbox = _services.Messages.Messages
+            .Where(m => m.IsOutgoing)
+            .GroupBy(m => m.ToCallsign.ToUpperInvariant())
+            .OrderBy(g => g.Key);
+
+        foreach (var group in outbox)
+        {
+            var node = new TreeNodeViewModel
+            {
+                Title = group.Key,
+                NodeKind = "outbox-call",
+                Callsign = group.Key,
+                IsExpanded = false,
+                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+            };
+            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            {
+                node.Children.Add(new TreeNodeViewModel
+                {
+                    Title = $"{msg.TimestampDisplay}  {Truncate(msg.Body, 48)}",
+                    NodeKind = "message",
+                    Callsign = group.Key,
+                    Payload = msg
+                });
+            }
+            _outboxRoot.Children.Add(node);
+        }
+
+        RefreshHistoryText();
+    }
+
+    private static string BuildThreadDetail(IEnumerable<AprsMessage> messages)
+    {
+        var sb = new StringBuilder();
+        foreach (var msg in messages)
+        {
+            sb.AppendLine($"[{msg.TimestampDisplay}] {msg.FromCallsign} → {msg.ToCallsign}");
+            sb.AppendLine(msg.Body);
+            sb.AppendLine();
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string Truncate(string value, int max) =>
+        value.Length <= max ? value : value[..(max - 1)] + "…";
+
+    private void SeedDemoTraffic()
+    {
+        // Demo RF traffic so the messaging-first UI is visible without a live TNC.
+        var my = _services.Settings.Current.Aprs.Callsign;
+        if (string.IsNullOrWhiteSpace(my))
+        {
+            // Leave empty until user configures; seed overheard + sample direct with placeholder.
+            my = "N0CALL";
+        }
+
+        _services.Messages.IngestRfMessage(new AprsMessage
+        {
+            FromCallsign = "W1AW",
+            ToCallsign = my.ToUpperInvariant(),
+            Body = "Welcome to CozmoAPRS — RF-only messaging scaffold.",
+            IsOutgoing = false,
+            TimestampUtc = UtcTimestamp.Now.AddMinutes(-12)
+        });
+
+        _services.Messages.IngestRfMessage(new AprsMessage
+        {
+            FromCallsign = "RS0ISS",
+            ToCallsign = "CQ",
+            Body = "ARISS beacon traffic sample",
+            IsOutgoing = false,
+            TimestampUtc = UtcTimestamp.Now.AddMinutes(-8)
+        });
+
+        _services.Messages.IngestRfMessage(new AprsMessage
+        {
+            FromCallsign = "DP0SNX",
+            ToCallsign = "RS0ISS",
+            Body = "Heard you on the pass",
+            IsOutgoing = false,
+            TimestampUtc = UtcTimestamp.Now.AddMinutes(-7)
+        });
+
+        _services.Messages.IngestRfBeacon(new AprsBeacon
+        {
+            Callsign = "RS0ISS",
+            Comment = "ARISS",
+            Path = "ARISS,SGATE",
+            IsOutgoing = false,
+            TimestampUtc = UtcTimestamp.Now.AddMinutes(-5)
+        });
+    }
+}

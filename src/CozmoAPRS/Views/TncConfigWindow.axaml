@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:settings="using:CozmoAPRS.Models.Settings"
+        x:Class="CozmoAPRS.Views.TncConfigWindow"
+        x:DataType="vm:TncConfigViewModel"
+        Title="TNC Config"
+        Width="560" Height="620"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding ValidationError}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <Button Content="OK" Width="90" Click="OnOkClick" />
+            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        </StackPanel>
+
+        <ScrollViewer>
+            <StackPanel Spacing="10">
+                <TextBlock Text="TNC mode" FontWeight="SemiBold" />
+                <ComboBox ItemsSource="{Binding ModeOptions}"
+                          SelectedItem="{Binding Mode}"
+                          HorizontalAlignment="Stretch" />
+
+                <Border IsVisible="{Binding IsNetworkMode}"
+                        Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Network KISS" FontWeight="SemiBold" />
+                        <TextBlock Text="TCP/IP Address" />
+                        <TextBox Text="{Binding Host}" />
+                        <TextBlock Text="Port" />
+                        <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding Port}" />
+                        <TextBlock Text="KISS TX Port" />
+                        <NumericUpDown Minimum="0" Maximum="15" Value="{Binding KissTxPort}" />
+                        <CheckBox Content="Automatically Reconnect" IsChecked="{Binding AutoReconnect}" />
+                    </StackPanel>
+                </Border>
+
+                <Border IsVisible="{Binding IsSerialMode}"
+                        Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Serial KISS" FontWeight="SemiBold" />
+                        <TextBlock Text="COM port" />
+                        <TextBox Text="{Binding ComPort}" PlaceholderText="COM3 or /dev/ttyUSB0" />
+                        <TextBlock Text="Serial speed" />
+                        <ComboBox ItemsSource="{Binding BaudRates}" SelectedItem="{Binding BaudRate}" />
+                        <TextBlock Text="Data bits" />
+                        <NumericUpDown Minimum="5" Maximum="8" Value="{Binding DataBits}" />
+                        <TextBlock Text="Parity" />
+                        <ComboBox ItemsSource="{Binding ParityOptions}" SelectedItem="{Binding Parity}" />
+                        <TextBlock Text="Stop bits" />
+                        <NumericUpDown Minimum="1" Maximum="2" Value="{Binding StopBits}" />
+                        <TextBlock Text="Flow Control" />
+                        <ComboBox ItemsSource="{Binding FlowControlOptions}" SelectedItem="{Binding FlowControl}" />
+                        <TextBlock Text="RF Speed" />
+                        <ComboBox ItemsSource="{Binding RfSpeeds}" SelectedItem="{Binding RfSpeed}" />
+                        <TextBlock Text="EOL char" />
+                        <ComboBox ItemsSource="{Binding EolOptions}" SelectedItem="{Binding EolChar}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

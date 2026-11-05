@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CozmoAPRS.ViewModels"
+        x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
+        x:DataType="vm:AprsIsConfigViewModel"
+        Title="APRS-IS Config"
+        Width="520" Height="480"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding ValidationError}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <Button Content="OK" Width="90" Click="OnOkClick" />
+            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        </StackPanel>
+
+        <ScrollViewer>
+            <StackPanel Spacing="10">
+                <CheckBox Content="Enable RF to iGate"
+                          IsChecked="{Binding EnableRfToIgate}" />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           Text="When enabled, packets heard over RF (TNC) are forwarded to APRS-IS — including other stations and digipeated/satellite echoes of your own traffic. Your local transmit is never sent directly to APRS-IS. Messaging UI never displays APRS-IS-sourced traffic." />
+
+                <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBox Text="{Binding Passcode}" PasswordChar="•" />
+
+                <TextBlock Text="APRS-IS Server" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <ListBox ItemsSource="{Binding Servers}"
+                         SelectedItem="{Binding SelectedServer}"
+                         Height="150" />
+
+                <TextBlock Text="Server Port" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding ServerPort}" />
+
+                <CheckBox Content="Connect APRS-IS automatically"
+                          IsChecked="{Binding ConnectAutomatically}"
+                          Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

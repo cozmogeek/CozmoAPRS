@@ -1,0 +1,78 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CozmoAPRS.Models.Settings;
+using CozmoAPRS.Services;
+
+namespace CozmoAPRS.ViewModels;
+
+public partial class AprsIsConfigViewModel : ViewModelBase
+{
+    private readonly SettingsService _settings;
+
+    [ObservableProperty]
+    private bool _enableRfToIgate = true;
+
+    [ObservableProperty]
+    private string _passcode = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedServer = "noam.aprs2.net";
+
+    [ObservableProperty]
+    private int _serverPort = 14580;
+
+    [ObservableProperty]
+    private bool _connectAutomatically = true;
+
+    [ObservableProperty]
+    private string? _validationError;
+
+    public ObservableCollection<string> Servers { get; } = [];
+
+    public AprsIsConfigViewModel(SettingsService settings)
+    {
+        _settings = settings;
+        LoadFrom(settings.Current.AprsIs);
+    }
+
+    private void LoadFrom(AprsIsSettings cfg)
+    {
+        EnableRfToIgate = cfg.EnableRfToIgate;
+        Passcode = cfg.Passcode;
+        SelectedServer = cfg.SelectedServer;
+        ServerPort = cfg.ServerPort;
+        ConnectAutomatically = cfg.ConnectAutomatically;
+        Servers.Clear();
+        foreach (var s in cfg.Servers)
+            Servers.Add(s);
+    }
+
+    public bool TryApply(out string? error)
+    {
+        ValidationError = null;
+        if (ServerPort is < 1 or > 65535)
+        {
+            error = "Server port must be numeric between 1 and 65535.";
+            ValidationError = error;
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(SelectedServer))
+        {
+            error = "Select an APRS-IS server.";
+            ValidationError = error;
+            return false;
+        }
+
+        var cfg = _settings.Current.AprsIs;
+        cfg.EnableRfToIgate = EnableRfToIgate;
+        cfg.Passcode = Passcode.Trim();
+        cfg.SelectedServer = SelectedServer;
+        cfg.ServerPort = ServerPort;
+        cfg.ConnectAutomatically = ConnectAutomatically;
+        cfg.Servers = new ObservableCollection<string>(Servers);
+        _settings.Save();
+        error = null;
+        return true;
+    }
+}
