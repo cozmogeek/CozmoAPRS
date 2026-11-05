@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
-        Width="520" Height="560"
+        Width="520" Height="480"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -27,14 +27,21 @@
                 <TextBox Text="{Binding Location}" PlaceholderText="4903.50N/07201.75W" />
 
                 <TextBlock Text="Path" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="Select a saved path or type a new one, then Add. Delete removes the selected saved path."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12" />
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" Text="{Binding PathInput}" />
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding SavedPaths}"
+                              SelectedItem="{Binding SelectedSavedPath}"
+                              IsEditable="True"
+                              Text="{Binding PathInput}"
+                              HorizontalAlignment="Stretch"
+                              MinHeight="32" />
                     <Button Grid.Column="1" Content="Add" Command="{Binding AddPathCommand}" />
                     <Button Grid.Column="2" Content="Delete" Command="{Binding DeletePathCommand}" />
                 </Grid>
-                <ListBox ItemsSource="{Binding SavedPaths}"
-                         SelectedItem="{Binding SelectedSavedPath}"
-                         Height="140" />
 
                 <CheckBox Content="Send message acknowledgements"
                           IsChecked="{Binding SendMessageAcknowledgements}"
