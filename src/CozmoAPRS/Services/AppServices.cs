@@ -11,7 +11,7 @@ public sealed class AppServices : IAsyncDisposable
     public AppServices()
     {
         Settings = new SettingsService();
-        Tnc = new TcpKissTncService(Settings);
+        Tnc = new KissTncService(Settings);
         AprsIs = new AprsIsService(Settings);
         Messages = new MessageService(Settings, Tnc, AprsIs);
     }

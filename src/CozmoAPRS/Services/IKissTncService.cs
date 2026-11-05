@@ -2,7 +2,7 @@ using CozmoAPRS.Models;
 
 namespace CozmoAPRS.Services;
 
-/// <summary>Abstraction for KISS TNC transports (TCP now; serial later).</summary>
+/// <summary>Abstraction for KISS TNC transports (Network KISS TCP and Serial KISS).</summary>
 public interface IKissTncService : IAsyncDisposable
 {
     ConnectionState State { get; }

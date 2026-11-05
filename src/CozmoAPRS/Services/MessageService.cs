@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
-using System.Text;
 using CozmoAPRS.Models;
+using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Services;
 
@@ -47,8 +47,8 @@ public sealed class MessageService
         };
 
         // Local TX → TNC/RF only. Never push own local transmit directly to APRS-IS.
-        var packet = BuildMessagePacket(message);
-        await _tnc.SendFrameAsync(Encoding.ASCII.GetBytes(packet), cancellationToken).ConfigureAwait(false);
+        var ax25 = BuildMessageFrame(message);
+        await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -75,8 +75,8 @@ public sealed class MessageService
         };
 
         // Local TX → TNC/RF only. Own traffic is iGated only if heard again via RF.
-        var packet = BuildBeaconPacket(beacon);
-        await _tnc.SendFrameAsync(Encoding.ASCII.GetBytes(packet), cancellationToken).ConfigureAwait(false);
+        var ax25 = BuildBeaconFrame(beacon);
+        await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -87,20 +87,20 @@ public sealed class MessageService
     }
 
     /// <summary>Inject a sample RF-received message (for UI development / demos).</summary>
-    public void IngestRfMessage(AprsMessage message, string? rawPacket = null)
+    public void IngestRfMessage(AprsMessage message, string? tnc2Packet = null)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
             if (!string.IsNullOrEmpty(myCall) &&
-                string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+                CallsignsMatch(message.FromCallsign, myCall) &&
                 !string.IsNullOrEmpty(message.MessageId))
             {
-                // Digipeated/satellite echo of our own message — mark local TX ack'd, still iGate below.
+                // Digipeated/satellite echo of our own message — mark local TX ack'd; still iGate below.
                 var pending = Messages.LastOrDefault(m =>
                     m.IsOutgoing &&
                     string.Equals(m.MessageId, message.MessageId, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(m.ToCallsign, message.ToCallsign, StringComparison.OrdinalIgnoreCase));
+                    CallsignsMatch(m.ToCallsign, message.ToCallsign));
                 if (pending is not null)
                     pending.Acknowledged = true;
             }
@@ -110,11 +110,11 @@ public sealed class MessageService
             Changed?.Invoke(this, EventArgs.Empty);
         });
 
-        if (!string.IsNullOrWhiteSpace(rawPacket))
-            _ = IgateRfHeardAsync(rawPacket);
+        if (!string.IsNullOrWhiteSpace(tnc2Packet))
+            _ = IgateRfHeardAsync(tnc2Packet);
     }
 
-    public void IngestRfBeacon(AprsBeacon beacon, string? rawPacket = null)
+    public void IngestRfBeacon(AprsBeacon beacon, string? tnc2Packet = null)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -123,55 +123,27 @@ public sealed class MessageService
             Changed?.Invoke(this, EventArgs.Empty);
         });
 
-        if (!string.IsNullOrWhiteSpace(rawPacket))
-            _ = IgateRfHeardAsync(rawPacket);
+        if (!string.IsNullOrWhiteSpace(tnc2Packet))
+            _ = IgateRfHeardAsync(tnc2Packet);
     }
 
-    private void OnTncFrameReceived(object? sender, byte[] frame)
+    private void OnTncFrameReceived(object? sender, byte[] kissPayload)
     {
-        // v1 scaffold: treat printable ASCII payloads that look like APRS text as RF traffic.
-        // Full AX.25 decode is a follow-up.
-        string text;
-        try
-        {
-            text = Encoding.ASCII.GetString(frame);
-        }
-        catch
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(text))
+        if (!Ax25Codec.TryDecode(kissPayload, out var frame) || frame is null)
             return;
 
-        // Very light stub parse: "FROM>TO,PATH:payload"
-        var colon = text.IndexOf(':');
-        var gt = text.IndexOf('>');
-        if (gt <= 0 || colon <= gt)
-            return;
+        var info = AprsCodec.Parse(frame.Information);
+        var tnc2 = frame.ToTnc2();
 
-        var from = text[..gt].Trim().ToUpperInvariant();
-        var destAndPath = text[(gt + 1)..colon];
-        var payload = text[(colon + 1)..];
-
-        if (payload.StartsWith(':'))
+        if (info.Kind == AprsInfoKind.Message)
         {
-            // APRS message format ::ADDRESSEE:text{msgid
-            var msg = ParseMessagePayload(from, payload);
+            var msg = AprsCodec.ToMessage(frame, info);
             if (msg is not null)
-                IngestRfMessage(msg, rawPacket: text);
+                IngestRfMessage(msg, tnc2Packet: tnc2);
+            return;
         }
-        else
-        {
-            IngestRfBeacon(new AprsBeacon
-            {
-                Callsign = from,
-                Comment = payload.Length > 80 ? payload[..80] : payload,
-                Path = destAndPath,
-                IsOutgoing = false,
-                TimestampUtc = UtcTimestamp.Now
-            }, rawPacket: text);
-        }
+
+        IngestRfBeacon(AprsCodec.ToBeacon(frame, info), tnc2Packet: tnc2);
     }
 
     /// <summary>
@@ -198,50 +170,34 @@ public sealed class MessageService
         return from;
     }
 
-    private static AprsMessage? ParseMessagePayload(string from, string payload)
+    private byte[] BuildMessageFrame(AprsMessage message)
     {
-        // :ADDRESSEE :text{id
-        if (payload.Length < 11 || payload[0] != ':')
-            return null;
-
-        var addressee = payload[1..10].Trim().ToUpperInvariant();
-        if (payload[10] != ':')
-            return null;
-
-        var rest = payload[11..];
-        string? msgId = null;
-        var brace = rest.LastIndexOf('{');
-        if (brace >= 0)
-        {
-            msgId = rest[(brace + 1)..];
-            rest = rest[..brace];
-        }
-
-        return new AprsMessage
-        {
-            FromCallsign = from,
-            ToCallsign = addressee,
-            Body = rest,
-            MessageId = msgId,
-            IsOutgoing = false,
-            TimestampUtc = UtcTimestamp.Now
-        };
+        var path = Ax25Codec.ParsePath(_settings.Current.Aprs.SelectedPath);
+        var info = AprsCodec.BuildMessageInfo(message.ToCallsign, message.Body, message.MessageId);
+        // APRS destination for messages is typically APZxxx / APRS software ID; use APRS.
+        return Ax25Codec.EncodeUiFrame(
+            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse(message.FromCallsign),
+            path,
+            info);
     }
 
-    private string BuildMessagePacket(AprsMessage message)
+    private byte[] BuildBeaconFrame(AprsBeacon beacon)
     {
-        var path = _settings.Current.Aprs.SelectedPath;
-        var addressee = message.ToCallsign.PadRight(9);
-        var idPart = message.MessageId is null ? string.Empty : "{" + message.MessageId;
-        return $"{message.FromCallsign}>APRS,{path}::{addressee}:{message.Body}{idPart}";
+        var path = Ax25Codec.ParsePath(beacon.Path ?? _settings.Current.Aprs.SelectedPath);
+        var info = AprsCodec.BuildPositionInfo(beacon.Location, beacon.Comment);
+        return Ax25Codec.EncodeUiFrame(
+            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse(beacon.Callsign),
+            path,
+            info);
     }
 
-    private static string BuildBeaconPacket(AprsBeacon beacon)
+    private static bool CallsignsMatch(string a, string b)
     {
-        var path = string.IsNullOrWhiteSpace(beacon.Path) ? "WIDE1-1" : beacon.Path;
-        var loc = string.IsNullOrWhiteSpace(beacon.Location) ? "0000.00N\\00000.00E-" : beacon.Location;
-        var comment = beacon.Comment ?? string.Empty;
-        return $"{beacon.Callsign}>APRS,{path}:={loc}{comment}";
+        var left = Ax25Address.Parse(a);
+        var right = Ax25Address.Parse(b);
+        return left.Equals(right);
     }
 
     private void AppendHistory(AprsMessage message)

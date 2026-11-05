@@ -4,11 +4,12 @@ Lightweight configurable APRS client for satellite and terrestrial RF operations
 
 Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Windows** and **Linux** (Debian / Fedora).
 
-## Features (v1 scaffold)
+## Features (v1)
 
 - Messaging-first main window (Direct Inbox / Messages / Beacons / Outbox tree + detail + history)
-- APRS, TNC (Network KISS + Serial KISS settings), and APRS-IS configuration panels
-- TCP KISS TNC connect / keepalive / auto-reconnect
+- APRS, TNC (Network KISS + Serial KISS), and APRS-IS configuration panels
+- Unified KISS TNC service: TCP and serial transports, keepalive / broken-link detection, auto-reconnect
+- AX.25 UI frame encode/decode + APRS message/position info fields over KISS
 - APRS-IS connection state with stoplight status indicators
 - UTC timestamps with trailing `Z`
 - RF→iGate policy:
@@ -41,6 +42,7 @@ From the repository root:
 
 ```bash
 dotnet build CozmoAPRS.slnx
+dotnet test CozmoAPRS.slnx
 ```
 
 ## Run
@@ -68,7 +70,25 @@ Settings are stored under the OS app-data folder:
 - Windows: `%AppData%\CozmoAPRS\settings.json`
 - Linux: `~/.config/CozmoAPRS/settings.json` (via `ApplicationData`)
 
-Set your **callsign** in **APRS Config** before transmitting. Configure Network KISS (default `127.0.0.1:8100`) or Serial KISS in **TNC Config**. APRS-IS passcode is required to send (iGate) data.
+Set your **callsign** in **APRS Config** before transmitting. APRS-IS passcode is required to iGate RF-heard data.
+
+## Testing TNC modes
+
+### Network KISS (TCP)
+
+1. Run a KISS TCP server (e.g. Dire Wolf `AGWPORT`/`KISSPORT`, or a kissutil/TCP bridge) on `127.0.0.1:8100` (default).
+2. **TNC Config** → mode **NetworkKiss** → host/port → enable **Automatically Reconnect**.
+3. Click the TNC stoplight (or restart with auto-connect) until status shows **TNC Connected to host:port**.
+4. Send Message / Send Beacon — frames are AX.25 UI over KISS (not raw TNC-2 text).
+5. Traffic heard on the TNC appears in the tree; with APRS-IS connected and **Enable RF to iGate**, heard packets are iGated as TNC-2 text.
+
+### Serial KISS
+
+1. Connect a KISS-capable TNC (or USB serial KISS modem) and note the port (`COM3`, `/dev/ttyUSB0`, etc.).
+2. **TNC Config** → mode **SerialKiss** → set **COM port**, **baud** (often 9600), **data bits** (8), **parity** (None), **stop bits** (1), **flow control** (Hardware is common), **RF speed** (1200/9600 — operator/TNC-side), **EOL** (CR default; KISS data path is still binary FEND framing).
+3. Save, then connect via the TNC stoplight (or auto-reconnect).
+4. Status should read like `TNC Connected to COM3@9600 RF1200`.
+5. Exercise send/receive the same as TCP; broken cable / port close should drop to Disconnected and reconnect when **Automatically Reconnect** is checked.
 
 ## Design notes
 
