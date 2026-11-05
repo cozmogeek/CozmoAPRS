@@ -29,6 +29,7 @@ public sealed class AppServices : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        try { Messages.SaveToDisk(); } catch { /* ignore flush errors on shutdown */ }
         await Tnc.DisposeAsync().ConfigureAwait(false);
         await AprsIs.DisposeAsync().ConfigureAwait(false);
     }

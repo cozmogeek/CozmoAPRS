@@ -9,26 +9,96 @@ namespace CozmoAPRS.Services;
 /// Local TX goes to the TNC only (never directly to APRS-IS).
 /// Packets heard on RF via the TNC are shown in the UI and may be RF→iGated,
 /// including digipeated/satellite echoes of the user's own traffic.
+/// Messages / beacons / history are persisted to messages.json.
 /// </summary>
 public sealed class MessageService
 {
     private readonly SettingsService _settings;
     private readonly IKissTncService _tnc;
     private readonly IAprsIsService _aprsIs;
+    private readonly MessageStoreService _store;
+    private readonly object _persistGate = new();
     private int _nextMsgId = 1;
+    private bool _loading;
+    private bool _dirty;
 
     public ObservableCollection<AprsMessage> Messages { get; } = [];
     public ObservableCollection<AprsBeacon> Beacons { get; } = [];
     public ObservableCollection<string> HistoryLines { get; } = [];
 
+    /// <summary>True when messages.json existed and had at least one record on startup.</summary>
+    public bool LoadedFromDisk { get; private set; }
+
     public event EventHandler? Changed;
 
     public MessageService(SettingsService settings, IKissTncService tnc, IAprsIsService aprsIs)
+        : this(settings, tnc, aprsIs, new MessageStoreService())
+    {
+    }
+
+    public MessageService(
+        SettingsService settings,
+        IKissTncService tnc,
+        IAprsIsService aprsIs,
+        MessageStoreService store)
     {
         _settings = settings;
         _tnc = tnc;
         _aprsIs = aprsIs;
+        _store = store;
         _tnc.FrameReceived += OnTncFrameReceived;
+        LoadFromDisk();
+        Changed += (_, _) => PersistSoon();
+    }
+
+    public string StoreFilePath => _store.FilePath;
+
+    public void LoadFromDisk()
+    {
+        _loading = true;
+        try
+        {
+            var data = _store.Load();
+            Messages.Clear();
+            Beacons.Clear();
+            HistoryLines.Clear();
+
+            foreach (var msg in data.Messages.OrderBy(m => m.TimestampUtc))
+                Messages.Add(msg);
+            foreach (var beacon in data.Beacons.OrderBy(b => b.TimestampUtc))
+                Beacons.Add(beacon);
+            foreach (var line in data.HistoryLines)
+                HistoryLines.Add(line);
+
+            _nextMsgId = Math.Max(1, data.NextMessageId);
+            LoadedFromDisk = _store.FileExists &&
+                             (Messages.Count > 0 || Beacons.Count > 0 || HistoryLines.Count > 0);
+            _dirty = false;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void SaveToDisk()
+    {
+        if (_loading)
+            return;
+
+        lock (_persistGate)
+        {
+            var data = new MessageStoreData
+            {
+                SchemaVersion = 1,
+                NextMessageId = _nextMsgId,
+                Messages = Messages.ToList(),
+                Beacons = Beacons.ToList(),
+                HistoryLines = HistoryLines.ToList()
+            };
+            _store.Save(data);
+            _dirty = false;
+        }
     }
 
     public async Task SendMessageAsync(string toCallsign, string body, CancellationToken cancellationToken = default)
@@ -55,7 +125,7 @@ public sealed class MessageService
             Messages.Add(message);
             AppendHistory(message);
             _settings.RememberCallsign(toCallsign);
-            Changed?.Invoke(this, EventArgs.Empty);
+            NotifyChanged();
         });
     }
 
@@ -82,14 +152,14 @@ public sealed class MessageService
         {
             Beacons.Add(beacon);
             HistoryLines.Add($"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}");
-            Changed?.Invoke(this, EventArgs.Empty);
+            NotifyChanged();
         });
     }
 
-    /// <summary>Inject a sample RF-received message (for UI development / demos).</summary>
+    /// <summary>Inject an RF-received message (live TNC or demo). Persistence on; iGate only when tnc2Packet set.</summary>
     public void IngestRfMessage(AprsMessage message, string? tnc2Packet = null)
     {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        void Apply()
         {
             var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
             if (!string.IsNullOrEmpty(myCall) &&
@@ -107,23 +177,34 @@ public sealed class MessageService
 
             Messages.Add(message);
             AppendHistory(message);
-            Changed?.Invoke(this, EventArgs.Empty);
-        });
+            NotifyChanged();
+        }
 
-        if (!string.IsNullOrWhiteSpace(tnc2Packet))
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            Apply();
+        else
+            Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+
+        // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
+        if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
             _ = IgateRfHeardAsync(tnc2Packet);
     }
 
     public void IngestRfBeacon(AprsBeacon beacon, string? tnc2Packet = null)
     {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        void Apply()
         {
             Beacons.Add(beacon);
             HistoryLines.Add($"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}");
-            Changed?.Invoke(this, EventArgs.Empty);
-        });
+            NotifyChanged();
+        }
 
-        if (!string.IsNullOrWhiteSpace(tnc2Packet))
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            Apply();
+        else
+            Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+
+        if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
             _ = IgateRfHeardAsync(tnc2Packet);
     }
 
@@ -174,7 +255,6 @@ public sealed class MessageService
     {
         var path = Ax25Codec.ParsePath(_settings.Current.Aprs.SelectedPath);
         var info = AprsCodec.BuildMessageInfo(message.ToCallsign, message.Body, message.MessageId);
-        // APRS destination for messages is typically APZxxx / APRS software ID; use APRS.
         return Ax25Codec.EncodeUiFrame(
             Ax25Address.Parse("APRS"),
             Ax25Address.Parse(message.FromCallsign),
@@ -205,5 +285,22 @@ public sealed class MessageService
         var dir = message.IsOutgoing ? "TX" : "RX";
         HistoryLines.Add(
             $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}");
+    }
+
+    private void NotifyChanged()
+    {
+        if (_loading)
+            return;
+        _dirty = true;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void PersistSoon()
+    {
+        if (_loading || !_dirty)
+            return;
+
+        // Persist on UI thread after collection mutations settle.
+        Avalonia.Threading.Dispatcher.UIThread.Post(SaveToDisk, Avalonia.Threading.DispatcherPriority.Background);
     }
 }

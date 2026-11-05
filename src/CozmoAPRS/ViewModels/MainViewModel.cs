@@ -81,7 +81,14 @@ public partial class MainViewModel : ViewModelBase
         _clockTimer.Tick += (_, _) => StatusClock = UtcTimestamp.NowFormatted();
         _clockTimer.Start();
 
-        SeedDemoTraffic();
+        // Only seed demo traffic when nothing was restored from messages.json.
+        if (!_services.Messages.LoadedFromDisk &&
+            _services.Messages.Messages.Count == 0 &&
+            _services.Messages.Beacons.Count == 0)
+        {
+            SeedDemoTraffic();
+        }
+
         RebuildTree();
         RefreshConnectionStatus();
         _ = _services.StartAsync();

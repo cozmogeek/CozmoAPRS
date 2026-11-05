@@ -65,10 +65,17 @@ dotnet publish src/CozmoAPRS/CozmoAPRS.csproj -c Release -r linux-x64 --self-con
 
 ## Configuration
 
-Settings are stored under the OS app-data folder:
+App data lives under the OS app-data folder:
 
-- Windows: `%AppData%\CozmoAPRS\settings.json`
-- Linux: `~/.config/CozmoAPRS/settings.json` (via `ApplicationData`)
+| File | Purpose |
+|------|---------|
+| `settings.json` | APRS / TNC / APRS-IS config, paths, callsign, recent callsigns |
+| `messages.json` | Direct Inbox / Messages / Beacons / Outbox source data + message history (UTC+Z) |
+
+- Windows: `%AppData%\CozmoAPRS\`
+- Linux: `~/.config/CozmoAPRS/` (via `ApplicationData`)
+
+Message traffic is reloaded into the tree on startup so conversations survive restarts. RF→iGate rules are unchanged (local TX never pushed directly to APRS-IS; only TNC-heard RF may be iGated; no IS-sourced message display).
 
 Set your **callsign** in **APRS Config** before transmitting. APRS-IS passcode is required to iGate RF-heard data.
 

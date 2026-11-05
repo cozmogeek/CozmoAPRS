@@ -11,17 +11,12 @@ public sealed class SettingsService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private readonly string _settingsPath;
+    private readonly string _settingsPath = AppDataPaths.SettingsFile;
 
     public AppSettings Current { get; private set; } = new();
 
     public SettingsService()
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "CozmoAPRS");
-        Directory.CreateDirectory(dir);
-        _settingsPath = Path.Combine(dir, "settings.json");
         Load();
     }
 
