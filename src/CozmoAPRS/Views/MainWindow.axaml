@@ -93,10 +93,14 @@
             </StackPanel>
         </Border>
 
-        <Grid ColumnDefinitions="280,*" Margin="0">
+        <Grid x:Name="MainSplitGrid" Margin="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" MinWidth="160" MaxWidth="640" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+            </Grid.ColumnDefinitions>
+
             <Border Grid.Column="0"
-                    BorderBrush="#333"
-                    BorderThickness="0,0,1,0"
                     Background="#1E1E1E">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top"
@@ -116,7 +120,13 @@
                 </DockPanel>
             </Border>
 
-            <Grid Grid.Column="1" RowDefinitions="*,180">
+            <GridSplitter Grid.Column="1"
+                          Width="5"
+                          ResizeDirection="Columns"
+                          Background="#333"
+                          PointerReleased="OnTreeSplitterPointerReleased" />
+
+            <Grid Grid.Column="2" RowDefinitions="*,180">
                 <DockPanel Grid.Row="0" Margin="12">
                     <TextBlock DockPanel.Dock="Top"
                                Text="{Binding DetailTitle}"

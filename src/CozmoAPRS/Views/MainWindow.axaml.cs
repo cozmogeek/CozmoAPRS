@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using CozmoAPRS.ViewModels;
 
@@ -6,14 +7,62 @@ namespace CozmoAPRS.Views;
 
 public partial class MainWindow : Window
 {
+    private const double MinTreeWidth = 160;
+    private const double MaxTreeWidth = 640;
+    private const double DefaultTreeWidth = 280;
+
     public MainWindow()
     {
         InitializeComponent();
+        Opened += OnOpenedApplyTreeWidth;
     }
 
-    private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
+    private ColumnDefinition TreeColumn => MainSplitGrid.ColumnDefinitions[0];
 
-    private async void OnTreeDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    private void OnOpenedApplyTreeWidth(object? sender, EventArgs e)
+    {
+        Opened -= OnOpenedApplyTreeWidth;
+        ApplyTreeWidthFromSettings();
+    }
+
+    private void ApplyTreeWidthFromSettings()
+    {
+        var width = DefaultTreeWidth;
+        if (DataContext is MainViewModel vm)
+            width = vm.Services.Settings.Current.TreePaneWidth;
+
+        TreeColumn.Width = new GridLength(ClampTreeWidth(width));
+    }
+
+    private void OnTreeSplitterPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        PersistTreeWidth();
+    }
+
+    private void PersistTreeWidth()
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        if (!TreeColumn.Width.IsAbsolute)
+            return;
+
+        var width = ClampTreeWidth(TreeColumn.Width.Value);
+        TreeColumn.Width = new GridLength(width);
+        vm.Services.Settings.Current.TreePaneWidth = width;
+        vm.Services.Settings.Save();
+    }
+
+    private static double ClampTreeWidth(double width) =>
+        Math.Clamp(double.IsFinite(width) ? width : DefaultTreeWidth, MinTreeWidth, MaxTreeWidth);
+
+    private void OnExitClick(object? sender, RoutedEventArgs e)
+    {
+        PersistTreeWidth();
+        Close();
+    }
+
+    private async void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (DataContext is not MainViewModel vm)
             return;
@@ -23,5 +72,11 @@ public partial class MainWindow : Window
             return;
 
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        PersistTreeWidth();
+        base.OnClosing(e);
     }
 }

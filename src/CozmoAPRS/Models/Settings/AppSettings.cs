@@ -6,4 +6,7 @@ public sealed class AppSettings
     public TncSettings Tnc { get; set; } = new();
     public AprsIsSettings AprsIs { get; set; } = new();
     public List<string> RecentCallsigns { get; set; } = [];
+
+    /// <summary>Width in pixels of the main-window traffic tree pane.</summary>
+    public double TreePaneWidth { get; set; } = 280;
 }
