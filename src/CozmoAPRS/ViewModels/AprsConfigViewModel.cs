@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models.Settings;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 
 namespace CozmoAPRS.ViewModels;
@@ -17,6 +18,7 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _location = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BeaconCommentLengthHint))]
     private string _beaconComment = "CozmoAPRS";
 
     [ObservableProperty]
@@ -39,6 +41,9 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     public ObservableCollection<string> SavedPaths { get; } = [];
 
+    public string BeaconCommentLengthHint =>
+        $"{BeaconComment?.Length ?? 0}/{AprsCodec.CommentMaxLength} characters (APRS max)";
+
     public AprsConfigViewModel(SettingsService settings)
     {
         _settings = settings;
@@ -49,7 +54,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     {
         Callsign = aprs.Callsign;
         Location = aprs.Location;
-        BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment;
+        BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment)
+            ? "CozmoAPRS"
+            : AprsCodec.SanitizeComment(aprs.BeaconComment);
         PathInput = aprs.SelectedPath;
         SendMessageAcknowledgements = aprs.SendMessageAcknowledgements;
         RetryCount = aprs.RetryCount;
@@ -58,6 +65,13 @@ public partial class AprsConfigViewModel : ViewModelBase
         foreach (var p in aprs.SavedPaths)
             SavedPaths.Add(p);
         SelectedSavedPath = aprs.SelectedPath;
+    }
+
+    partial void OnBeaconCommentChanged(string value)
+    {
+        if (value.Length <= AprsCodec.CommentMaxLength)
+            return;
+        BeaconComment = value[..AprsCodec.CommentMaxLength];
     }
 
     partial void OnSelectedSavedPathChanged(string? value)
@@ -130,7 +144,8 @@ public partial class AprsConfigViewModel : ViewModelBase
         var aprs = _settings.Current.Aprs;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
         aprs.Location = Location.Trim();
-        aprs.BeaconComment = string.IsNullOrWhiteSpace(BeaconComment) ? "CozmoAPRS" : BeaconComment.Trim();
+        var comment = AprsCodec.SanitizeComment(BeaconComment);
+        aprs.BeaconComment = string.IsNullOrWhiteSpace(comment) ? "CozmoAPRS" : comment;
         aprs.SelectedPath = path;
         aprs.SendMessageAcknowledgements = SendMessageAcknowledgements;
         aprs.RetryCount = RetryCount;

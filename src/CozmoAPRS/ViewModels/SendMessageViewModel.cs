@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 
 namespace CozmoAPRS.ViewModels;
@@ -13,12 +14,16 @@ public partial class SendMessageViewModel : ViewModelBase
     private string _toCallsign = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BodyLengthHint))]
     private string _body = string.Empty;
 
     [ObservableProperty]
     private string? _error;
 
     public ObservableCollection<string> RecentCallsigns { get; } = [];
+
+    public string BodyLengthHint =>
+        $"{Body?.Length ?? 0}/{AprsCodec.MessageTextMaxLength} characters (APRS max)";
 
     public SendMessageViewModel(SettingsService settings, MessageService messages, string? prefillTo = null)
     {
@@ -28,6 +33,13 @@ public partial class SendMessageViewModel : ViewModelBase
             RecentCallsigns.Add(c);
         if (!string.IsNullOrWhiteSpace(prefillTo))
             ToCallsign = prefillTo.Trim().ToUpperInvariant();
+    }
+
+    partial void OnBodyChanged(string value)
+    {
+        if (value.Length <= AprsCodec.MessageTextMaxLength)
+            return;
+        Body = value[..AprsCodec.MessageTextMaxLength];
     }
 
     public async Task<bool> SendAsync()
@@ -45,6 +57,7 @@ public partial class SendMessageViewModel : ViewModelBase
             return false;
         }
 
+        Body = AprsCodec.SanitizeMessageText(Body);
         if (string.IsNullOrWhiteSpace(Body))
         {
             Error = "Message body is required.";

@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:protocol="using:CozmoAPRS.Protocol"
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
-        Width="480" Height="360"
+        Width="480" Height="380"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -31,7 +32,11 @@
             <TextBox Text="{Binding Body}"
                      AcceptsReturn="True"
                      Height="140"
-                     TextWrapping="Wrap" />
+                     TextWrapping="Wrap"
+                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}" />
+            <TextBlock Opacity="0.7"
+                       FontSize="12"
+                       Text="{Binding BodyLengthHint}" />
 
             <TextBlock Text="Messages are sent via RF (TNC) only. They are iGated only if heard again over RF."
                        Opacity="0.7"

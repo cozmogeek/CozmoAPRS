@@ -31,6 +31,21 @@ public class AprsTxFormatTests
         var payload = text[11..]; // after ":W1AW     :"
         var brace = payload.IndexOf('{');
         Assert.Equal(67, brace);
+        Assert.Equal(67, AprsCodec.SanitizeMessageText(body).Length);
+    }
+
+    [Fact]
+    public void Comment_TruncatesTo43()
+    {
+        var comment = new string('C', 60);
+        var sanitized = AprsCodec.SanitizeComment(comment);
+        Assert.Equal(43, sanitized.Length);
+        Assert.Equal(AprsCodec.CommentMaxLength, sanitized.Length);
+
+        var text = Encoding.ASCII.GetString(
+            AprsCodec.BuildPositionInfo("4903.50N/07201.75W-", comment));
+        Assert.EndsWith(new string('C', 43), text);
+        Assert.Equal(20 + 43, text.Length); // =lat/lon/sym (20) + comment
     }
 
     [Fact]

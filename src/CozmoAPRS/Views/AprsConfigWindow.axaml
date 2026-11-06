@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:protocol="using:CozmoAPRS.Protocol"
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
-        Width="560" Height="520"
+        Width="560" Height="540"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -40,7 +41,11 @@
                         <TextBlock Text="Beacon Comment" FontWeight="SemiBold" />
                         <TextBox Text="{Binding BeaconComment}"
                                  PlaceholderText="CozmoAPRS"
-                                 ToolTip.Tip="Appended after GPS coordinates on Send Beacon (F1)." />
+                                 MaxLength="{x:Static protocol:AprsCodec.CommentMaxLength}"
+                                 ToolTip.Tip="Appended after GPS coordinates on Send Beacon (F1). Max 43 characters (APRS)." />
+                        <TextBlock Opacity="0.7"
+                                   FontSize="12"
+                                   Text="{Binding BeaconCommentLengthHint}" />
                     </StackPanel>
                 </Grid>
                 <TextBlock Text="Beacons use GPS + Beacon Comment from this page, with digipeater Path below."

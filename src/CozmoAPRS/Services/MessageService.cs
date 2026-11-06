@@ -167,6 +167,10 @@ public sealed class MessageService
     {
         var from = RequireCallsign();
         toCallsign = toCallsign.Trim().ToUpperInvariant();
+        body = AprsCodec.SanitizeMessageText(body);
+        if (string.IsNullOrWhiteSpace(body))
+            throw new InvalidOperationException("Message body is required.");
+
         var msgId = (_nextMsgId++ % 100).ToString("00");
         var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
         var message = new AprsMessage
@@ -204,7 +208,10 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(location))
             throw new InvalidOperationException("Set GPS / Location in APRS Config before sending a beacon.");
 
-        var beaconComment = comment ?? (string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment.Trim());
+        var beaconComment = AprsCodec.SanitizeComment(
+            comment ?? (string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment));
+        if (string.IsNullOrWhiteSpace(beaconComment))
+            beaconComment = "CozmoAPRS";
         var beacon = new AprsBeacon
         {
             Callsign = from,

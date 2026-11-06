@@ -28,8 +28,14 @@ public sealed class AprsInfo
 public static partial class AprsCodec
 {
     public const int MessageAddresseeWidth = 9;
+    /// <summary>APRS 1.0.1 message text maximum (excludes <c>{msgid</c>).</summary>
     public const int MessageTextMaxLength = 67;
     public const int MessageIdMaxLength = 5;
+    /// <summary>
+    /// Position/beacon comment maximum. Matches the Mic-E / widely used APRS comment limit
+    /// so digipeaters and clients accept the free-text field after the symbol.
+    /// </summary>
+    public const int CommentMaxLength = 43;
     public const char DefaultSymbolTable = '/';
     public const char DefaultSymbolCode = '-'; // House / QTH
 
@@ -141,7 +147,7 @@ public static partial class AprsCodec
         if (string.IsNullOrEmpty(comment))
             return string.Empty;
 
-        var sb = new StringBuilder(comment.Length);
+        var sb = new StringBuilder(Math.Min(comment.Length, CommentMaxLength));
         foreach (var c in comment)
         {
             if (c is < (char)0x20 or > (char)0x7E)
@@ -149,6 +155,8 @@ public static partial class AprsCodec
             if (c is '|' or '~')
                 continue;
             sb.Append(c);
+            if (sb.Length >= CommentMaxLength)
+                break;
         }
 
         return sb.ToString();
