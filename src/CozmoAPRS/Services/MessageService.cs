@@ -163,7 +163,24 @@ public sealed class MessageService
         }
     }
 
-    public async Task SendMessageAsync(string toCallsign, string body, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Next outgoing message id (two digits, 00–99) that will be appended as <c>{nn</c>
+    /// for ACK correlation. Does not consume the id.
+    /// </summary>
+    public string PeekNextMessageId() => FormatMessageId(_nextMsgId);
+
+    /// <summary>Allocate the next outgoing message id (advances the counter).</summary>
+    public string AllocateMessageId()
+    {
+        var id = FormatMessageId(_nextMsgId);
+        _nextMsgId++;
+        return id;
+    }
+
+    private static string FormatMessageId(int sequence) => (sequence % 100).ToString("00");
+
+    /// <summary>Send an RF message. Returns the assigned <c>{nn</c> message id (without the brace).</summary>
+    public async Task<string> SendMessageAsync(string toCallsign, string body, CancellationToken cancellationToken = default)
     {
         var from = RequireCallsign();
         toCallsign = toCallsign.Trim().ToUpperInvariant();
@@ -171,7 +188,7 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(body))
             throw new InvalidOperationException("Message body is required.");
 
-        var msgId = (_nextMsgId++ % 100).ToString("00");
+        var msgId = AllocateMessageId();
         var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
         var message = new AprsMessage
         {
@@ -197,6 +214,8 @@ public sealed class MessageService
             NotifyChanged();
             ItemAdded?.Invoke(this, message);
         });
+
+        return msgId;
     }
 
     public async Task SendBeaconAsync(string? comment = null, CancellationToken cancellationToken = default)

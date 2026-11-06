@@ -14,21 +14,43 @@ public partial class SendMessageViewModel : ViewModelBase
     private string _toCallsign = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BodyLengthHint))]
+    [NotifyPropertyChangedFor(nameof(CharactersRemaining))]
+    [NotifyPropertyChangedFor(nameof(CharactersRemainingHint))]
     private string _body = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MessageIdHint))]
+    private string _messageId = string.Empty;
 
     [ObservableProperty]
     private string? _error;
 
+    /// <summary>True after a successful send — MessageId is the assigned id.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MessageIdHint))]
+    private bool _sent;
+
     public ObservableCollection<string> RecentCallsigns { get; } = [];
 
-    public string BodyLengthHint =>
-        $"{Body?.Length ?? 0}/{AprsCodec.MessageTextMaxLength} characters (APRS max)";
+    public int CharactersRemaining =>
+        Math.Max(0, AprsCodec.MessageTextMaxLength - (Body?.Length ?? 0));
+
+    public string CharactersRemainingHint =>
+        $"{CharactersRemaining} character{(CharactersRemaining == 1 ? "" : "s")} remaining";
+
+    /// <summary>APRS trailing id as transmitted, e.g. <c>{01</c>.</summary>
+    public string MessageIdTag => "{" + MessageId;
+
+    public string MessageIdHint =>
+        Sent
+            ? $"Sent with ID {MessageIdTag} (for ACK)"
+            : $"Outgoing ID {MessageIdTag} (for ACK)";
 
     public SendMessageViewModel(SettingsService settings, MessageService messages, string? prefillTo = null)
     {
         _settings = settings;
         _messages = messages;
+        MessageId = _messages.PeekNextMessageId();
         foreach (var c in settings.Current.RecentCallsigns)
             RecentCallsigns.Add(c);
         if (!string.IsNullOrWhiteSpace(prefillTo))
@@ -66,7 +88,9 @@ public partial class SendMessageViewModel : ViewModelBase
 
         try
         {
-            await _messages.SendMessageAsync(ToCallsign, Body);
+            var assignedId = await _messages.SendMessageAsync(ToCallsign, Body);
+            MessageId = assignedId;
+            Sent = true;
             return true;
         }
         catch (Exception ex)
