@@ -65,9 +65,20 @@ public sealed class KissTncService : IKissTncService
         IsEnabled = enabled;
         if (!enabled)
             _ = DisconnectAsync();
-        else if (_settings.Current.Tnc.AutoReconnect)
-            _ = ConnectAsync();
+        // Do not start ConnectAsync here — callers (toggle / startup / auto-reconnect)
+        // invoke ConnectAsync explicitly so Connecting can be painted before any await.
         StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <inheritdoc />
+    public void BeginConnecting()
+    {
+        if (!IsEnabled)
+            IsEnabled = true;
+
+        _endpoint = DescribeEndpoint(_settings.Current.Tnc);
+        // Synchronous: yellow + "Connecting" before any TCP/serial await.
+        State = ConnectionState.Connecting;
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -75,14 +86,19 @@ public sealed class KissTncService : IKissTncService
         if (!IsEnabled)
             return;
 
+        // If UI already called BeginConnecting(), keep Connecting — never blip Disconnected/red.
+        if (State != ConnectionState.Connecting)
+            BeginConnecting();
+
         var tnc = _settings.Current.Tnc;
         IKissTransport transport = tnc.Mode == TncMode.SerialKiss
             ? new SerialKissTransport(CloneTnc(tnc))
             : new TcpKissTransport(CloneTnc(tnc));
 
         _endpoint = transport.EndpointDescription;
-        // Show yellow Connecting immediately — do not bounce through Disconnected first.
-        State = ConnectionState.Connecting;
+        // Refresh status text with the concrete endpoint while still Connecting (no state change).
+        StateChanged?.Invoke(this, EventArgs.Empty);
+
         await TeardownSessionAsync().ConfigureAwait(false);
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -242,6 +258,11 @@ public sealed class KissTncService : IKissTncService
             _keepaliveLoop = null;
         }
     }
+
+    private static string DescribeEndpoint(TncSettings tnc) =>
+        tnc.Mode == TncMode.SerialKiss
+            ? $"{tnc.ComPort}@{tnc.BaudRate}"
+            : $"{tnc.Host}:{tnc.Port}";
 
     private static TncSettings CloneTnc(TncSettings src) => new()
     {

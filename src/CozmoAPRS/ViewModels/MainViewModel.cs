@@ -287,13 +287,17 @@ public partial class MainViewModel : ViewModelBase
         {
             _services.Tnc.SetEnabled(false);
             await _services.Tnc.DisconnectAsync();
+            ApplyConnectionStatus();
+            return;
         }
-        else
-        {
-            _services.Tnc.SetEnabled(true);
-            await _services.Tnc.ConnectAsync();
-        }
-        RefreshConnectionStatus();
+
+        // Paint yellow Connecting synchronously on the click — before any await/TCP/serial work.
+        _services.Tnc.SetEnabled(true);
+        _services.Tnc.BeginConnecting();
+        ApplyConnectionStatus();
+
+        await _services.Tnc.ConnectAsync();
+        ApplyConnectionStatus();
     }
 
     [RelayCommand]
@@ -404,7 +408,11 @@ public partial class MainViewModel : ViewModelBase
 
         // Reconnect with new settings if auto-reconnect is on.
         if (_services.Settings.Current.Tnc.AutoReconnect && _services.Tnc.IsEnabled)
+        {
+            _services.Tnc.BeginConnecting();
+            ApplyConnectionStatus();
             _ = _services.Tnc.ConnectAsync();
+        }
     }
 
     [RelayCommand]
@@ -441,16 +449,22 @@ public partial class MainViewModel : ViewModelBase
 
     private void RefreshConnectionStatus()
     {
-        Dispatcher.UIThread.Post(() =>
-        {
-            AprsIsState = _services.AprsIs.State;
-            AprsIsStatusText = _services.AprsIs.StatusText;
-            if (!_aprsIsActivityLit)
-                AprsIsBrush = BrushForAprsIsState(AprsIsState);
-            TncState = _services.Tnc.State;
-            TncStatusText = _services.Tnc.StatusText;
-            TncBrush = BrushForTncState(TncState);
-        });
+        // Prefer immediate update when already on the UI thread (e.g. stoplight click).
+        if (Dispatcher.UIThread.CheckAccess())
+            ApplyConnectionStatus();
+        else
+            Dispatcher.UIThread.Post(ApplyConnectionStatus);
+    }
+
+    private void ApplyConnectionStatus()
+    {
+        AprsIsState = _services.AprsIs.State;
+        AprsIsStatusText = _services.AprsIs.StatusText;
+        if (!_aprsIsActivityLit)
+            AprsIsBrush = BrushForAprsIsState(AprsIsState);
+        TncState = _services.Tnc.State;
+        TncStatusText = _services.Tnc.StatusText;
+        TncBrush = BrushForTncState(TncState);
     }
 
     private void UpsertTrafficItem(object item)

@@ -12,6 +12,11 @@ public interface IKissTncService : IAsyncDisposable
     event EventHandler? StateChanged;
     event EventHandler<byte[]>? FrameReceived;
 
+    /// <summary>
+    /// Synchronously mark the TNC as Connecting (yellow UI) before any await/TCP/serial work.
+    /// </summary>
+    void BeginConnecting();
+
     Task ConnectAsync(CancellationToken cancellationToken = default);
     Task DisconnectAsync();
     Task SendFrameAsync(ReadOnlyMemory<byte> ax25Frame, CancellationToken cancellationToken = default);

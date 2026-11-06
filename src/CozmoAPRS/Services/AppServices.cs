@@ -19,7 +19,10 @@ public sealed class AppServices : IAsyncDisposable
     public async Task StartAsync()
     {
         if (Settings.Current.Tnc.AutoReconnect)
+        {
+            Tnc.BeginConnecting();
             _ = Tnc.ConnectAsync();
+        }
 
         if (Settings.Current.AprsIs.ConnectAutomatically)
             _ = AprsIs.ConnectAsync();
