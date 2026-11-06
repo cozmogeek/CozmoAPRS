@@ -56,7 +56,15 @@
                            Text="Mode 3 matches digipeater path tokens (SSID optional; trailing * ignored), e.g. RS0ISS* or DP0SNX-1." />
 
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox Text="{Binding Passcode}" PasswordChar="•" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding Passcode}"
+                             PlaceholderText="e.g. 13023" />
+                    <Button Grid.Column="1"
+                            Content="Generate"
+                            Command="{Binding GeneratePasscodeCommand}"
+                            ToolTip.Tip="Generate passcode from the callsign in APRS Config (DO3SWW / standard APRS-IS algorithm)." />
+                </Grid>
 
                 <TextBlock Text="APRS-IS Server" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <ComboBox ItemsSource="{Binding Servers}"

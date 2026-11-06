@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
@@ -97,6 +98,25 @@ public partial class AprsIsConfigViewModel : ViewModelBase
 
     partial void OnEnableRfToIgateChanged(bool value) =>
         OnPropertyChanged(nameof(AllowedDigipeatersEnabled));
+
+    /// <summary>
+    /// Fill Passcode from the callsign in APRS Config using the DO3SWW / APRS-IS algorithm.
+    /// </summary>
+    [RelayCommand]
+    private void GeneratePasscode()
+    {
+        ValidationError = null;
+        var callsign = _settings.Current.Aprs.Callsign;
+        if (!AprsPasscode.TryGenerate(callsign, out var code))
+        {
+            ValidationError = string.IsNullOrWhiteSpace(callsign)
+                ? "Set your callsign in APRS Config before generating a passcode."
+                : "Callsign must contain only letters, digits, and '-'.";
+            return;
+        }
+
+        Passcode = code;
+    }
 
     private void LoadFrom(AprsIsSettings cfg)
     {
