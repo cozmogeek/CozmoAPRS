@@ -12,6 +12,7 @@ Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Win
 - AX.25 UI frame encode/decode + APRS message/position info fields over KISS
 - APRS-IS connection state with stoplight status indicators
 - Message history colors: own TX (red), successful RF→iGate write (green), APRS-IS errors (amber) — login reject / `# logresp` / connect / iGate write failures
+- Double-click a callsign in message history to open `https://aprs.fi/?c=raw&call=…` in the default browser
 - UTC timestamps with trailing `Z`
 - RF→iGate policy:
   - Local TX is sent via TNC only (never pushed directly to APRS-IS)

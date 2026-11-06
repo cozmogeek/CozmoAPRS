@@ -1,7 +1,12 @@
+using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.ViewModels;
 
 namespace CozmoAPRS.Views;
@@ -92,6 +97,57 @@ public partial class MainWindow : Window
             return;
 
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
+    }
+
+    private async void OnHistoryLineDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
+            return;
+
+        var point = e.GetPosition(tb);
+        var index = GetCharacterIndexAt(tb, point);
+        if (!HistoryCallsign.TryGetAt(tb.Text, index, out var callsign))
+            return;
+
+        e.Handled = true;
+        var uri = new Uri(HistoryCallsign.BuildAprsFiRawUrl(callsign));
+        var top = TopLevel.GetTopLevel(this);
+        if (top is not null)
+        {
+            await top.Launcher.LaunchUriAsync(uri);
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = uri.AbsoluteUri,
+            UseShellExecute = true
+        });
+    }
+
+    /// <summary>Map a pointer X (relative to the TextBlock) to a character index.</summary>
+    private static int GetCharacterIndexAt(TextBlock tb, Point point)
+    {
+        var text = tb.Text ?? string.Empty;
+        if (text.Length == 0)
+            return 0;
+
+        var x = point.X - tb.Padding.Left;
+        if (x <= 0)
+            return 0;
+
+        var typeface = new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch);
+        using var layout = new TextLayout(text, typeface, tb.FontSize, Brushes.Transparent);
+
+        if (layout.TextLines.Count == 0)
+            return 0;
+
+        var hit = layout.TextLines[0].GetCharacterHitFromDistance(x);
+        var index = hit.FirstCharacterIndex;
+        if (hit.TrailingLength > 0)
+            index += hit.TrailingLength;
+
+        return Math.Clamp(index, 0, Math.Max(0, text.Length - 1));
     }
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)

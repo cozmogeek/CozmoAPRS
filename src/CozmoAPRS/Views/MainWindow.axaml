@@ -166,13 +166,19 @@
                         Padding="12">
                     <DockPanel>
                         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                            <TextBlock Text="Message history (UTC)"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center" />
+                            <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                                <TextBlock Text="Message history (UTC)"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Double-click a callsign to open aprs.fi raw packets."
+                                           Classes="muted"
+                                           FontSize="11"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
                             <Button Grid.Column="1"
                                     Content="Jump to bottom"
                                     Command="{Binding JumpHistoryToBottomCommand}"
                                     Padding="10,4"
+                                    VerticalAlignment="Center"
                                     ToolTip.Tip="Scroll to the newest history line" />
                         </Grid>
                         <ScrollViewer x:Name="HistoryScrollViewer"
@@ -185,7 +191,9 @@
                                         <TextBlock Text="{Binding Text}"
                                                    Foreground="{Binding Kind, Converter={x:Static conv:HistoryLineKindToBrushConverter.Instance}}"
                                                    FontFamily="Consolas, Courier New, monospace"
-                                                   TextWrapping="NoWrap" />
+                                                   TextWrapping="NoWrap"
+                                                   DoubleTapped="OnHistoryLineDoubleTapped"
+                                                   ToolTip.Tip="Double-click a callsign to open aprs.fi" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
