@@ -137,21 +137,22 @@ public sealed class AprsIsService : IAprsIsService
         State = ConnectionState.Disconnected;
     }
 
-    public async Task IgateRfHeardPacketAsync(string aprsPacket, CancellationToken cancellationToken = default)
+    public async Task<bool> IgateRfHeardPacketAsync(string aprsPacket, CancellationToken cancellationToken = default)
     {
         if (!_settings.Current.AprsIs.EnableRfToIgate)
-            return;
+            return false;
 
         if (State != ConnectionState.Connected || _stream is null)
-            return;
+            return false;
 
         if (!_settings.Current.AprsIs.CanSendToAprsIs)
-            return;
+            return false;
 
         var line = aprsPacket.TrimEnd('\r', '\n') + "\r\n";
         var bytes = Encoding.ASCII.GetBytes(line);
         await _stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
         xmlns:conv="using:CozmoAPRS.Converters"
+        xmlns:models="using:CozmoAPRS.Models"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
@@ -164,17 +165,31 @@
                         Background="#181818"
                         Padding="12">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top"
-                                   Text="Message history (UTC)"
-                                   FontWeight="SemiBold"
-                                   Margin="0,0,0,6" />
-                        <TextBox Text="{Binding HistoryText}"
-                                 IsReadOnly="True"
-                                 AcceptsReturn="True"
-                                 TextWrapping="NoWrap"
-                                 FontFamily="Consolas, Courier New, monospace"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                            <TextBlock Text="Message history (UTC)"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1"
+                                    Content="Jump to bottom"
+                                    Command="{Binding JumpHistoryToBottomCommand}"
+                                    Padding="10,4"
+                                    ToolTip.Tip="Scroll to the newest history line" />
+                        </Grid>
+                        <ScrollViewer x:Name="HistoryScrollViewer"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
+                                      ScrollChanged="OnHistoryScrollChanged">
+                            <ItemsControl ItemsSource="{Binding HistoryLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:HistoryLineEntry">
+                                        <TextBlock Text="{Binding Text}"
+                                                   Foreground="{Binding Kind, Converter={x:Static conv:HistoryLineKindToBrushConverter.Instance}}"
+                                                   FontFamily="Consolas, Courier New, monospace"
+                                                   TextWrapping="NoWrap" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </DockPanel>
                 </Border>
             </Grid>

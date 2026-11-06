@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using CozmoAPRS.ViewModels;
 
 namespace CozmoAPRS.Views;
@@ -10,11 +11,16 @@ public partial class MainWindow : Window
     private const double MinTreeWidth = 160;
     private const double MaxTreeWidth = 640;
     private const double DefaultTreeWidth = 280;
+    private const double BottomEpsilon = 8;
+
+    private bool _historyScrollHooked;
+    private bool _suppressHistoryScrollTracking;
 
     public MainWindow()
     {
         InitializeComponent();
         Opened += OnOpenedApplyTreeWidth;
+        DataContextChanged += OnDataContextChangedHookHistory;
     }
 
     private ColumnDefinition TreeColumn => MainSplitGrid.ColumnDefinitions[0];
@@ -23,6 +29,20 @@ public partial class MainWindow : Window
     {
         Opened -= OnOpenedApplyTreeWidth;
         ApplyTreeWidthFromSettings();
+        HookHistoryUpdates();
+        ScrollHistoryToBottomIfFollowing();
+    }
+
+    private void OnDataContextChangedHookHistory(object? sender, EventArgs e) => HookHistoryUpdates();
+
+    private void HookHistoryUpdates()
+    {
+        if (_historyScrollHooked || DataContext is not MainViewModel vm)
+            return;
+
+        vm.HistoryUpdated += (_, _) =>
+            Dispatcher.UIThread.Post(ScrollHistoryToBottomIfFollowing, DispatcherPriority.Background);
+        _historyScrollHooked = true;
     }
 
     private void ApplyTreeWidthFromSettings()
@@ -86,6 +106,42 @@ public partial class MainWindow : Window
             vm.DeleteSelectedCommand.Execute(null);
 
         e.Handled = true;
+    }
+
+    private void OnHistoryScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_suppressHistoryScrollTracking || DataContext is not MainViewModel vm)
+            return;
+
+        // User scrolled away from bottom → pause auto-follow; at bottom → resume.
+        vm.HistoryFollowTail = IsHistoryAtBottom();
+    }
+
+    private void ScrollHistoryToBottomIfFollowing()
+    {
+        if (DataContext is not MainViewModel vm || !vm.HistoryFollowTail)
+            return;
+
+        _suppressHistoryScrollTracking = true;
+        try
+        {
+            HistoryScrollViewer.ScrollToEnd();
+        }
+        finally
+        {
+            // Allow layout to settle before re-enabling tracking.
+            Dispatcher.UIThread.Post(() => _suppressHistoryScrollTracking = false, DispatcherPriority.Background);
+        }
+    }
+
+    private bool IsHistoryAtBottom()
+    {
+        var extent = HistoryScrollViewer.Extent.Height;
+        var viewport = HistoryScrollViewer.Viewport.Height;
+        var offset = HistoryScrollViewer.Offset.Y;
+        if (extent <= viewport)
+            return true;
+        return offset + viewport >= extent - BottomEpsilon;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

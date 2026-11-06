@@ -21,7 +21,7 @@ public partial class MainViewModel : ViewModelBase
     private string _detailBody = string.Empty;
 
     [ObservableProperty]
-    private string _historyText = string.Empty;
+    private bool _historyFollowTail = true;
 
     [ObservableProperty]
     private string _statusClock = UtcTimestamp.NowFormatted();
@@ -49,6 +49,10 @@ public partial class MainViewModel : ViewModelBase
 
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
+    public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
+
+    public event EventHandler? HistoryUpdated;
+
     private readonly TreeNodeViewModel _directInbox;
     private readonly TreeNodeViewModel _messagesRoot;
     private readonly TreeNodeViewModel _beaconsRoot;
@@ -75,7 +79,11 @@ public partial class MainViewModel : ViewModelBase
 
         _services.Tnc.StateChanged += (_, _) => RefreshConnectionStatus();
         _services.AprsIs.StateChanged += (_, _) => RefreshConnectionStatus();
-        _services.Messages.Changed += (_, _) => Dispatcher.UIThread.Post(RebuildTree);
+        _services.Messages.Changed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            RebuildTree();
+            HistoryUpdated?.Invoke(this, EventArgs.Empty);
+        });
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => StatusClock = UtcTimestamp.NowFormatted();
@@ -136,8 +144,6 @@ public partial class MainViewModel : ViewModelBase
             DetailTitle = value?.Title ?? "Select a conversation, message, or beacon";
             DetailBody = value?.Detail ?? string.Empty;
         }
-
-        RefreshHistoryText();
     }
 
     [RelayCommand]
@@ -231,6 +237,13 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void JumpHistoryToBottom()
+    {
+        HistoryFollowTail = true;
+        HistoryUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
     private async Task OpenSendMessageAsync(Window? owner)
     {
         await ShowSendMessageAsync(owner, prefillTo: null);
@@ -309,11 +322,6 @@ public partial class MainViewModel : ViewModelBase
             TncState = _services.Tnc.State;
             TncStatusText = _services.Tnc.StatusText;
         });
-    }
-
-    private void RefreshHistoryText()
-    {
-        HistoryText = string.Join(Environment.NewLine, _services.Messages.HistoryLines);
     }
 
     private void RebuildTree()
@@ -482,8 +490,6 @@ public partial class MainViewModel : ViewModelBase
         SelectedNode = string.IsNullOrEmpty(selectedKey)
             ? null
             : FindNodeByKey(RootNodes, selectedKey);
-
-        RefreshHistoryText();
     }
 
     private static Dictionary<string, bool> CaptureExpansionState(IEnumerable<TreeNodeViewModel> roots)

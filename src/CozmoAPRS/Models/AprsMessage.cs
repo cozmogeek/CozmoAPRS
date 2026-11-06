@@ -14,6 +14,9 @@ public sealed class AprsMessage
     public string? MessageId { get; init; }
     public bool Acknowledged { get; set; }
 
+    /// <summary>True after this RF-heard packet was successfully forwarded to APRS-IS (RF→iGate).</summary>
+    public bool WasIgated { get; set; }
+
     /// <summary>
     /// True when this packet was heard over RF with an empty digipeater path (direct, non-repeated).
     /// Outgoing local TX is not "heard"; RF echoes set this from the received frame path.

@@ -22,7 +22,8 @@ public interface IAprsIsService : IAsyncDisposable
     /// Forward a packet that was heard over RF (TNC) to APRS-IS when Enable RF to iGate is on.
     /// Must not be used for the user's own local TX path.
     /// </summary>
-    Task IgateRfHeardPacketAsync(string aprsPacket, CancellationToken cancellationToken = default);
+    /// <returns>True when the packet was written to APRS-IS.</returns>
+    Task<bool> IgateRfHeardPacketAsync(string aprsPacket, CancellationToken cancellationToken = default);
 
     void SetEnabled(bool enabled);
 }

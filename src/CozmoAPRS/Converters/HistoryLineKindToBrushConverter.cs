@@ -1,0 +1,29 @@
+using System.Globalization;
+using Avalonia.Data.Converters;
+using Avalonia.Media;
+using CozmoAPRS.Models;
+
+namespace CozmoAPRS.Converters;
+
+public sealed class HistoryLineKindToBrushConverter : IValueConverter
+{
+    public static readonly HistoryLineKindToBrushConverter Instance = new();
+
+    private static readonly IBrush OwnSent = new SolidColorBrush(Color.Parse("#F87171"));   // red
+    private static readonly IBrush Igated = new SolidColorBrush(Color.Parse("#4ADE80"));    // green
+    private static readonly IBrush Normal = new SolidColorBrush(Color.Parse("#E5E5E5"));
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var kind = value as HistoryLineKind? ?? HistoryLineKind.Normal;
+        return kind switch
+        {
+            HistoryLineKind.OwnSent => OwnSent,
+            HistoryLineKind.Igated => Igated,
+            _ => Normal
+        };
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}

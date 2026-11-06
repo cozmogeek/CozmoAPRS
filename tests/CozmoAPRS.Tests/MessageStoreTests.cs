@@ -51,9 +51,9 @@ public class MessageStoreTests
                 ],
                 HistoryLines =
                 [
-                    "2026-11-05 04:00:00Z  RX  W1AW > N0CALL: Persisted hello",
-                    "2026-11-05 04:01:00Z  TX  N0CALL > W1AW: Reply",
-                    "2026-11-05 04:02:00Z  BEACON  RS0ISS: ARISS @ 2026-11-05 04:02:00Z"
+                    new HistoryLineEntry { Text = "2026-11-05 04:00:00Z  RX  W1AW > N0CALL: Persisted hello", Kind = HistoryLineKind.Normal },
+                    new HistoryLineEntry { Text = "2026-11-05 04:01:00Z  TX  N0CALL > W1AW: Reply", Kind = HistoryLineKind.OwnSent },
+                    new HistoryLineEntry { Text = "2026-11-05 04:02:00Z  BEACON  RS0ISS: ARISS @ 2026-11-05 04:02:00Z", Kind = HistoryLineKind.Igated }
                 ]
             };
 

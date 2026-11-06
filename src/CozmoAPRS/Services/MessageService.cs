@@ -24,7 +24,7 @@ public sealed class MessageService
 
     public ObservableCollection<AprsMessage> Messages { get; } = [];
     public ObservableCollection<AprsBeacon> Beacons { get; } = [];
-    public ObservableCollection<string> HistoryLines { get; } = [];
+    public ObservableCollection<HistoryLineEntry> HistoryLines { get; } = [];
 
     /// <summary>True when messages.json existed and had at least one record on startup.</summary>
     public bool LoadedFromDisk { get; private set; }
@@ -151,7 +151,7 @@ public sealed class MessageService
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             Beacons.Add(beacon);
-            HistoryLines.Add($"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}");
+            AppendBeaconHistory(beacon);
             NotifyChanged();
         });
     }
@@ -176,18 +176,18 @@ public sealed class MessageService
             }
 
             Messages.Add(message);
-            AppendHistory(message);
+            var historyEntry = AppendHistory(message);
             NotifyChanged();
+
+            // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
+            if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
+                _ = IgateRfHeardAsync(tnc2Packet, onSuccess: () => MarkIgated(message, historyEntry));
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
             Apply();
         else
             Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
-
-        // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
-        if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
-            _ = IgateRfHeardAsync(tnc2Packet);
     }
 
     public void IngestRfBeacon(AprsBeacon beacon, string? tnc2Packet = null)
@@ -195,17 +195,17 @@ public sealed class MessageService
         void Apply()
         {
             Beacons.Add(beacon);
-            HistoryLines.Add($"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}");
+            var historyEntry = AppendBeaconHistory(beacon);
             NotifyChanged();
+
+            if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
+                _ = IgateRfHeardAsync(tnc2Packet, onSuccess: () => MarkIgated(beacon, historyEntry));
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
             Apply();
         else
             Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
-
-        if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
-            _ = IgateRfHeardAsync(tnc2Packet);
     }
 
     public bool DeleteMessage(AprsMessage message)
@@ -315,22 +315,15 @@ public sealed class MessageService
     private void RebuildHistoryLines()
     {
         HistoryLines.Clear();
-        var entries = new List<(DateTimeOffset Ts, string Line)>();
+        var entries = new List<HistoryLineEntry>();
         foreach (var message in Messages)
-        {
-            var dir = message.IsOutgoing ? "TX" : "RX";
-            entries.Add((message.TimestampUtc,
-                $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}"));
-        }
+            entries.Add(CreateMessageHistoryEntry(message));
 
         foreach (var beacon in Beacons)
-        {
-            entries.Add((beacon.TimestampUtc,
-                $"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}"));
-        }
+            entries.Add(CreateBeaconHistoryEntry(beacon));
 
-        foreach (var line in entries.OrderBy(e => e.Ts).Select(e => e.Line))
-            HistoryLines.Add(line);
+        foreach (var entry in entries.OrderBy(e => e.TimestampUtc))
+            HistoryLines.Add(entry);
     }
 
     private static bool SameMessage(AprsMessage a, AprsMessage b) =>
@@ -371,16 +364,39 @@ public sealed class MessageService
     /// RF→iGate: forward TNC-heard packets (other stations, digipeaters, and our own
     /// RF-echoed traffic) when Enable RF to iGate is on. Never called for local TX.
     /// </summary>
-    private async Task IgateRfHeardAsync(string aprsPacket)
+    private async Task IgateRfHeardAsync(string aprsPacket, Action? onSuccess = null)
     {
         try
         {
-            await _aprsIs.IgateRfHeardPacketAsync(aprsPacket).ConfigureAwait(false);
+            if (await _aprsIs.IgateRfHeardPacketAsync(aprsPacket).ConfigureAwait(false))
+                onSuccess?.Invoke();
         }
         catch
         {
             // iGate failure must not break RF RX path.
         }
+    }
+
+    private void MarkIgated(AprsMessage message, HistoryLineEntry? historyEntry)
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            message.WasIgated = true;
+            if (historyEntry is not null && historyEntry.Kind != HistoryLineKind.OwnSent)
+                historyEntry.Kind = HistoryLineKind.Igated;
+            NotifyChanged();
+        });
+    }
+
+    private void MarkIgated(AprsBeacon beacon, HistoryLineEntry? historyEntry)
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            beacon.WasIgated = true;
+            if (historyEntry is not null && historyEntry.Kind != HistoryLineKind.OwnSent)
+                historyEntry.Kind = HistoryLineKind.Igated;
+            NotifyChanged();
+        });
     }
 
     private string RequireCallsign()
@@ -420,11 +436,45 @@ public sealed class MessageService
         return left.Equals(right);
     }
 
-    private void AppendHistory(AprsMessage message)
+    private HistoryLineEntry AppendHistory(AprsMessage message)
+    {
+        var entry = CreateMessageHistoryEntry(message);
+        HistoryLines.Add(entry);
+        return entry;
+    }
+
+    private HistoryLineEntry AppendBeaconHistory(AprsBeacon beacon)
+    {
+        var entry = CreateBeaconHistoryEntry(beacon);
+        HistoryLines.Add(entry);
+        return entry;
+    }
+
+    private static HistoryLineEntry CreateMessageHistoryEntry(AprsMessage message)
     {
         var dir = message.IsOutgoing ? "TX" : "RX";
-        HistoryLines.Add(
-            $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}");
+        var kind = message.IsOutgoing
+            ? HistoryLineKind.OwnSent
+            : message.WasIgated ? HistoryLineKind.Igated : HistoryLineKind.Normal;
+        return new HistoryLineEntry
+        {
+            Text = $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}",
+            Kind = kind,
+            TimestampUtc = message.TimestampUtc
+        };
+    }
+
+    private static HistoryLineEntry CreateBeaconHistoryEntry(AprsBeacon beacon)
+    {
+        var kind = beacon.IsOutgoing
+            ? HistoryLineKind.OwnSent
+            : beacon.WasIgated ? HistoryLineKind.Igated : HistoryLineKind.Normal;
+        return new HistoryLineEntry
+        {
+            Text = $"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}",
+            Kind = kind,
+            TimestampUtc = beacon.TimestampUtc
+        };
     }
 
     private void NotifyChanged()

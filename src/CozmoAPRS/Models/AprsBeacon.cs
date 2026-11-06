@@ -9,6 +9,9 @@ public sealed class AprsBeacon
     public DateTimeOffset TimestampUtc { get; init; } = UtcTimestamp.Now;
     public bool IsOutgoing { get; init; }
 
+    /// <summary>True after this RF-heard beacon was successfully forwarded to APRS-IS (RF→iGate).</summary>
+    public bool WasIgated { get; set; }
+
     /// <summary>True when heard over RF with an empty digipeater path (direct, non-repeated).</summary>
     public bool HeardDirect { get; init; }
 

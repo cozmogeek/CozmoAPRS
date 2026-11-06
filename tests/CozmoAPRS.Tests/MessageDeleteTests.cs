@@ -45,9 +45,9 @@ public class MessageDeleteTests
                 ],
                 HistoryLines =
                 [
-                    "2026-11-05 12:00:00Z  RX  W1AW > N0CALL: Hi",
-                    "2026-11-05 12:01:00Z  TX  N0CALL > W1AW: Hello",
-                    "2026-11-05 12:02:00Z  RX  RS0ISS > CQ: Keep me"
+                    new HistoryLineEntry { Text = "2026-11-05 12:00:00Z  RX  W1AW > N0CALL: Hi", Kind = HistoryLineKind.Normal },
+                    new HistoryLineEntry { Text = "2026-11-05 12:01:00Z  TX  N0CALL > W1AW: Hello", Kind = HistoryLineKind.OwnSent },
+                    new HistoryLineEntry { Text = "2026-11-05 12:02:00Z  RX  RS0ISS > CQ: Keep me", Kind = HistoryLineKind.Normal }
                 ]
             });
 
@@ -65,7 +65,7 @@ public class MessageDeleteTests
             Assert.Equal(2, removed);
             Assert.Single(messages.Messages);
             Assert.Equal("RS0ISS", messages.Messages[0].FromCallsign);
-            Assert.DoesNotContain(messages.HistoryLines, l => l.Contains("W1AW", StringComparison.Ordinal));
+            Assert.DoesNotContain(messages.HistoryLines, l => l.Text.Contains("W1AW", StringComparison.Ordinal));
 
             messages.SaveToDisk();
             var reloaded = store.Load();

@@ -7,5 +7,5 @@ public sealed class MessageStoreData
     public int NextMessageId { get; set; } = 1;
     public List<AprsMessage> Messages { get; set; } = [];
     public List<AprsBeacon> Beacons { get; set; } = [];
-    public List<string> HistoryLines { get; set; } = [];
+    public List<HistoryLineEntry> HistoryLines { get; set; } = [];
 }
