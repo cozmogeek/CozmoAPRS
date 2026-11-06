@@ -205,6 +205,12 @@ public sealed class MessageService
 
         var msgId = AllocateMessageId();
         var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
+        const string destination = "APRS";
+        var infoBytes = AprsCodec.BuildMessageInfo(toCallsign, body, msgId);
+        var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
+        var rawPacket = string.IsNullOrWhiteSpace(digiPath)
+            ? $"{from}>{destination}:{infoText}"
+            : $"{from}>{destination},{digiPath}:{infoText}";
         var message = new AprsMessage
         {
             FromCallsign = from,
@@ -213,6 +219,8 @@ public sealed class MessageService
             IsOutgoing = true,
             MessageId = msgId,
             DigipeaterPath = digiPath,
+            Destination = destination,
+            RawPacket = rawPacket,
             TimestampUtc = UtcTimestamp.Now
         };
 
@@ -246,12 +254,20 @@ public sealed class MessageService
             comment ?? (string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment));
         if (string.IsNullOrWhiteSpace(beaconComment))
             beaconComment = "CozmoAPRS";
+        const string destination = "APRS";
+        var infoBytes = AprsCodec.BuildPositionInfo(location, beaconComment);
+        var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
+        var rawPacket = string.IsNullOrWhiteSpace(path)
+            ? $"{from}>{destination}:{infoText}"
+            : $"{from}>{destination},{path}:{infoText}";
         var beacon = new AprsBeacon
         {
             Callsign = from,
             Comment = beaconComment,
             Location = location,
             Path = path,
+            Destination = destination,
+            RawPacket = rawPacket,
             IsOutgoing = true,
             TimestampUtc = UtcTimestamp.Now
         };

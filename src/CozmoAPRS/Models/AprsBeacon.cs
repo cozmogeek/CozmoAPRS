@@ -15,6 +15,12 @@ public sealed class AprsBeacon
     /// <summary>True when heard over RF with an empty digipeater path (direct, non-repeated).</summary>
     public bool HeardDirect { get; init; }
 
+    /// <summary>AX.25 destination address (APRS tocall / application ID), e.g. APK003.</summary>
+    public string? Destination { get; init; }
+
+    /// <summary>Full TNC-2 monitor line when known (SOURCE&gt;DEST[,VIA]:info).</summary>
+    public string? RawPacket { get; init; }
+
     public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
 
     public string Summary

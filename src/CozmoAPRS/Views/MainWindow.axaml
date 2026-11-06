@@ -194,11 +194,54 @@
                                TextWrapping="Wrap" />
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
-                        <TextBlock Text="{Binding DetailBody}"
-                                   TextWrapping="Wrap"
-                                   FontFamily="Consolas, Courier New, monospace"
-                                   DoubleTapped="OnDetailBodyDoubleTapped"
-                                   ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                        <StackPanel Spacing="10">
+                            <!-- Structured fields for a single message / beacon -->
+                            <ItemsControl ItemsSource="{Binding DetailFields}"
+                                          IsVisible="{Binding HasStructuredDetail}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="88,*" Margin="0,0,0,4">
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding Label}"
+                                                       Opacity="0.65"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Top" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding Value}"
+                                                       TextWrapping="Wrap"
+                                                       FontSize="13"
+                                                       DoubleTapped="OnDetailBodyDoubleTapped"
+                                                       ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <StackPanel Spacing="4" IsVisible="{Binding HasStructuredDetail}">
+                                <TextBlock Text="Raw"
+                                           Opacity="0.65"
+                                           FontSize="12"
+                                           FontWeight="SemiBold" />
+                                <Border Background="#222"
+                                        CornerRadius="4"
+                                        Padding="8">
+                                    <TextBlock Text="{Binding DetailRaw}"
+                                               TextWrapping="Wrap"
+                                               FontFamily="Consolas, Courier New, monospace"
+                                               FontSize="12"
+                                               DoubleTapped="OnDetailBodyDoubleTapped"
+                                               ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Thread / folder summaries stay as plain text -->
+                            <TextBlock Text="{Binding DetailBody}"
+                                       TextWrapping="Wrap"
+                                       FontFamily="Consolas, Courier New, monospace"
+                                       IsVisible="{Binding HasPlainDetail}"
+                                       DoubleTapped="OnDetailBodyDoubleTapped"
+                                       ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
 

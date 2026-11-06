@@ -279,7 +279,9 @@ public static partial class AprsCodec
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
             DigipeaterPath = path,
-            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count)
+            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count),
+            Destination = frame.Destination.Display,
+            RawPacket = frame.ToTnc2()
         };
     }
 
@@ -296,7 +298,9 @@ public static partial class AprsCodec
             Location = string.IsNullOrEmpty(location) ? null : location,
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
-            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count)
+            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count),
+            Destination = frame.Destination.Display,
+            RawPacket = frame.ToTnc2()
         };
     }
 

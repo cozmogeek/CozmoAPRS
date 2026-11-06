@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 using CozmoAPRS.Views;
 
@@ -19,6 +20,18 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _detailBody = string.Empty;
+
+    /// <summary>Structured From/To/… rows for a single message or beacon selection.</summary>
+    public ObservableCollection<DetailField> DetailFields { get; } = [];
+
+    [ObservableProperty]
+    private string _detailRaw = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlainDetail))]
+    private bool _hasStructuredDetail;
+
+    public bool HasPlainDetail => !HasStructuredDetail;
 
     [ObservableProperty]
     private bool _historyFollowTail = true;
@@ -230,7 +243,9 @@ public partial class MainViewModel : ViewModelBase
         if (value?.Payload is AprsMessage msg)
         {
             DetailTitle = $"{msg.FromCallsign} → {msg.ToCallsign}  ({msg.TimestampDisplay})";
-            DetailBody = msg.Body;
+            SetStructuredDetail(
+                AprsPacketDetail.BuildMessageFields(msg),
+                AprsPacketDetail.BuildMessageRaw(msg));
             var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
             if (!string.IsNullOrEmpty(myCall) &&
                 string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
@@ -243,12 +258,15 @@ public partial class MainViewModel : ViewModelBase
         else if (value?.Payload is AprsBeacon beacon)
         {
             DetailTitle = $"{beacon.Callsign}  ({beacon.TimestampDisplay})";
-            DetailBody = BuildBeaconDetail(beacon);
+            SetStructuredDetail(
+                AprsPacketDetail.BuildBeaconFields(beacon),
+                AprsPacketDetail.BuildBeaconRaw(beacon));
             CanReply = true;
             ReplyCallsign = beacon.Callsign;
         }
         else if (value is { NodeKind: "thread" or "direct" or "outbox-call" })
         {
+            ClearStructuredDetail();
             DetailTitle = value.Title;
             DetailBody = value.Detail ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(value.Callsign))
@@ -259,9 +277,27 @@ public partial class MainViewModel : ViewModelBase
         }
         else
         {
+            ClearStructuredDetail();
             DetailTitle = value?.Title ?? "Select a conversation, message, or beacon";
             DetailBody = value?.Detail ?? string.Empty;
         }
+    }
+
+    private void SetStructuredDetail(IReadOnlyList<DetailField> fields, string raw)
+    {
+        DetailFields.Clear();
+        foreach (var f in fields)
+            DetailFields.Add(f);
+        DetailRaw = raw;
+        DetailBody = string.Empty;
+        HasStructuredDetail = true;
+    }
+
+    private void ClearStructuredDetail()
+    {
+        DetailFields.Clear();
+        DetailRaw = string.Empty;
+        HasStructuredDetail = false;
     }
 
     [RelayCommand]
@@ -354,6 +390,7 @@ public partial class MainViewModel : ViewModelBase
         SelectedNode = null;
         DetailTitle = "Select a conversation, message, or beacon";
         DetailBody = string.Empty;
+        ClearStructuredDetail();
         CanReply = false;
         ReplyCallsign = null;
     }
