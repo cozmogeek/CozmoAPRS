@@ -12,6 +12,9 @@ public partial class MainWindow : Window
     private const double MinTreeWidth = 160;
     private const double MaxTreeWidth = 640;
     private const double DefaultTreeWidth = 280;
+    private const double MinHistoryHeight = 100;
+    private const double MaxHistoryHeight = 600;
+    private const double DefaultHistoryHeight = 180;
     private const double BottomEpsilon = 8;
 
     private bool _historyScrollHooked;
@@ -20,16 +23,18 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Opened += OnOpenedApplyTreeWidth;
+        Opened += OnOpenedApplyLayoutFromSettings;
         DataContextChanged += OnDataContextChangedHookHistory;
     }
 
     private ColumnDefinition TreeColumn => MainSplitGrid.ColumnDefinitions[0];
+    private RowDefinition HistoryRow => DetailHistorySplitGrid.RowDefinitions[2];
 
-    private void OnOpenedApplyTreeWidth(object? sender, EventArgs e)
+    private void OnOpenedApplyLayoutFromSettings(object? sender, EventArgs e)
     {
-        Opened -= OnOpenedApplyTreeWidth;
+        Opened -= OnOpenedApplyLayoutFromSettings;
         ApplyTreeWidthFromSettings();
+        ApplyHistoryHeightFromSettings();
         HookHistoryUpdates();
         ScrollHistoryToBottomIfFollowing();
     }
@@ -60,6 +65,11 @@ public partial class MainWindow : Window
         PersistTreeWidth();
     }
 
+    private void OnHistorySplitterPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        PersistHistoryHeight();
+    }
+
     private void PersistTreeWidth()
     {
         if (DataContext is not MainViewModel vm)
@@ -74,12 +84,39 @@ public partial class MainWindow : Window
         vm.Services.Settings.Save();
     }
 
+    private void ApplyHistoryHeightFromSettings()
+    {
+        var height = DefaultHistoryHeight;
+        if (DataContext is MainViewModel vm)
+            height = vm.Services.Settings.Current.HistoryPaneHeight;
+
+        HistoryRow.Height = new GridLength(ClampHistoryHeight(height));
+    }
+
+    private void PersistHistoryHeight()
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        if (!HistoryRow.Height.IsAbsolute)
+            return;
+
+        var height = ClampHistoryHeight(HistoryRow.Height.Value);
+        HistoryRow.Height = new GridLength(height);
+        vm.Services.Settings.Current.HistoryPaneHeight = height;
+        vm.Services.Settings.Save();
+    }
+
     private static double ClampTreeWidth(double width) =>
         Math.Clamp(double.IsFinite(width) ? width : DefaultTreeWidth, MinTreeWidth, MaxTreeWidth);
+
+    private static double ClampHistoryHeight(double height) =>
+        Math.Clamp(double.IsFinite(height) ? height : DefaultHistoryHeight, MinHistoryHeight, MaxHistoryHeight);
 
     private void OnExitClick(object? sender, RoutedEventArgs e)
     {
         PersistTreeWidth();
+        PersistHistoryHeight();
         Close();
     }
 
@@ -221,6 +258,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         PersistTreeWidth();
+        PersistHistoryHeight();
         base.OnClosing(e);
     }
 }

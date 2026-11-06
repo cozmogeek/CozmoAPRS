@@ -73,7 +73,7 @@ App data lives under the OS app-data folder:
 
 | File | Purpose |
 |------|---------|
-| `settings.json` | APRS / TNC / APRS-IS config (incl. debug-to-history), paths, callsign, recent callsigns, tree pane width, “Only show direct packets” |
+| `settings.json` | APRS / TNC / APRS-IS config (incl. debug-to-history), paths, callsign, recent callsigns, tree pane width, history pane height, “Only show direct packets” |
 | `messages.json` | Direct Inbox / Messages / Beacons / Outbox source data + message history (UTC+Z) |
 
 - Windows: `%AppData%\CozmoAPRS\`

@@ -10,6 +10,9 @@ public sealed class AppSettings
     /// <summary>Width in pixels of the main-window traffic tree pane.</summary>
     public double TreePaneWidth { get; set; } = 280;
 
+    /// <summary>Height in pixels of the main-window message history pane.</summary>
+    public double HistoryPaneHeight { get; set; } = 180;
+
     /// <summary>
     /// When true, the traffic tree hides digipeated-only RX (keeps HeardDirect and local TX/outbox).
     /// </summary>
