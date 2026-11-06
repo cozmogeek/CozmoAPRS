@@ -80,7 +80,11 @@
                            Text="{Binding StatusClock}"
                            VerticalAlignment="Center"
                            Classes="muted"
-                           Margin="4,0,0,0" />
+                           FontFamily="Consolas, Courier New, monospace"
+                           TextAlignment="Right"
+                           MinWidth="168"
+                           Margin="4,0,0,0"
+                           ToolTip.Tip="UTC time (fixed-width so the RX light does not shift)" />
             </Grid>
         </Border>
 
