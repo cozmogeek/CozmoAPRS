@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
-        Width="520" Height="480"
+        Width="560" Height="520"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -28,11 +28,25 @@
                 <TextBlock Text="Callsign (required to transmit)" FontWeight="SemiBold" />
                 <TextBox Text="{Binding Callsign}" PlaceholderText="e.g. N0CALL" />
 
-                <TextBlock Text="Location (APRS coordinates)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox Text="{Binding Location}"
-                         PlaceholderText="4903.50N/07201.75W"
-                         DoubleTapped="OnLocationDoubleTapped"
-                         ToolTip.Tip="Double-click coordinates to open aprs.fi map for your callsign" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <TextBlock Text="GPS / Location (APRS coordinates)" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Location}"
+                                 PlaceholderText="4903.50N/07201.75W-"
+                                 DoubleTapped="OnLocationDoubleTapped"
+                                 ToolTip.Tip="Required for beacons. Double-click to open aprs.fi map for your callsign." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock Text="Beacon Comment" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding BeaconComment}"
+                                 PlaceholderText="CozmoAPRS"
+                                 ToolTip.Tip="Appended after GPS coordinates on Send Beacon (F1)." />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Beacons use GPS + Beacon Comment from this page, with digipeater Path below."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12" />
 
                 <TextBlock Text="Path" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBlock Text="Select a saved path or type a new one, then Add. Delete removes the selected saved path."

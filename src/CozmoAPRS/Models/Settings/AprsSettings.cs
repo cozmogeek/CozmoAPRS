@@ -5,7 +5,13 @@ namespace CozmoAPRS.Models.Settings;
 public sealed class AprsSettings
 {
     public string Callsign { get; set; } = string.Empty;
+
+    /// <summary>APRS uncompressed GPS / position text used on beacon TX (e.g. 4903.50N/07201.75W-).</summary>
     public string Location { get; set; } = string.Empty;
+
+    /// <summary>Comment appended after the position on beacon TX.</summary>
+    public string BeaconComment { get; set; } = "CozmoAPRS";
+
     public string SelectedPath { get; set; } = "ARISS,DP0SNX";
     public bool SendMessageAcknowledgements { get; set; } = true;
     public int RetryCount { get; set; } = 3;

@@ -17,6 +17,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _location = string.Empty;
 
     [ObservableProperty]
+    private string _beaconComment = "CozmoAPRS";
+
+    [ObservableProperty]
     private string _pathInput = "ARISS,DP0SNX";
 
     [ObservableProperty]
@@ -46,6 +49,7 @@ public partial class AprsConfigViewModel : ViewModelBase
     {
         Callsign = aprs.Callsign;
         Location = aprs.Location;
+        BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment;
         PathInput = aprs.SelectedPath;
         SendMessageAcknowledgements = aprs.SendMessageAcknowledgements;
         RetryCount = aprs.RetryCount;
@@ -113,16 +117,20 @@ public partial class AprsConfigViewModel : ViewModelBase
             return false;
         }
 
+        // Editable ComboBox can leave PathInput blank on OK; fall back to the selected saved path.
         var path = PathInput.Trim();
-        if (!string.IsNullOrWhiteSpace(path) &&
-            !SavedPaths.Contains(path, StringComparer.OrdinalIgnoreCase))
-        {
+        if (string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(SelectedSavedPath))
+            path = SelectedSavedPath.Trim();
+        if (string.IsNullOrWhiteSpace(path))
+            path = AprsSettings.DefaultPaths[0];
+
+        if (!SavedPaths.Contains(path, StringComparer.OrdinalIgnoreCase))
             SavedPaths.Add(path);
-        }
 
         var aprs = _settings.Current.Aprs;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
         aprs.Location = Location.Trim();
+        aprs.BeaconComment = string.IsNullOrWhiteSpace(BeaconComment) ? "CozmoAPRS" : BeaconComment.Trim();
         aprs.SelectedPath = path;
         aprs.SendMessageAcknowledgements = SendMessageAcknowledgements;
         aprs.RetryCount = RetryCount;

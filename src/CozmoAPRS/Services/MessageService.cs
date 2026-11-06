@@ -143,6 +143,7 @@ public sealed class MessageService
         var from = RequireCallsign();
         toCallsign = toCallsign.Trim().ToUpperInvariant();
         var msgId = (_nextMsgId++ % 100).ToString("00");
+        var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
         var message = new AprsMessage
         {
             FromCallsign = from,
@@ -150,10 +151,12 @@ public sealed class MessageService
             Body = body,
             IsOutgoing = true,
             MessageId = msgId,
+            DigipeaterPath = digiPath,
             TimestampUtc = UtcTimestamp.Now
         };
 
         // Local TX → TNC/RF only. Never push own local transmit directly to APRS-IS.
+        // Digipeater via = APRS Config Path (AX.25 digi addresses).
         var ax25 = BuildMessageFrame(message);
         await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
 
@@ -169,12 +172,17 @@ public sealed class MessageService
     public async Task SendBeaconAsync(string? comment = null, CancellationToken cancellationToken = default)
     {
         var from = RequireCallsign();
-        var path = _settings.Current.Aprs.SelectedPath;
-        var location = _settings.Current.Aprs.Location;
+        var aprs = _settings.Current.Aprs;
+        var path = AprsTxPath.Resolve(aprs);
+        var location = aprs.Location?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(location))
+            throw new InvalidOperationException("Set GPS / Location in APRS Config before sending a beacon.");
+
+        var beaconComment = comment ?? (string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment.Trim());
         var beacon = new AprsBeacon
         {
             Callsign = from,
-            Comment = comment ?? "CozmoAPRS",
+            Comment = beaconComment,
             Location = location,
             Path = path,
             IsOutgoing = true,
@@ -182,6 +190,7 @@ public sealed class MessageService
         };
 
         // Local TX → TNC/RF only. Own traffic is iGated only if heard again via RF.
+        // Digipeater via = APRS Config Path (AX.25 digi addresses).
         var ax25 = BuildBeaconFrame(beacon);
         await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
 
@@ -491,23 +500,29 @@ public sealed class MessageService
 
     private byte[] BuildMessageFrame(AprsMessage message)
     {
-        var path = Ax25Codec.ParsePath(_settings.Current.Aprs.SelectedPath);
+        var digis = Ax25Codec.ParsePath(
+            string.IsNullOrWhiteSpace(message.DigipeaterPath)
+                ? AprsTxPath.Resolve(_settings.Current.Aprs)
+                : message.DigipeaterPath);
         var info = AprsCodec.BuildMessageInfo(message.ToCallsign, message.Body, message.MessageId);
         return Ax25Codec.EncodeUiFrame(
             Ax25Address.Parse("APRS"),
             Ax25Address.Parse(message.FromCallsign),
-            path,
+            digis,
             info);
     }
 
     private byte[] BuildBeaconFrame(AprsBeacon beacon)
     {
-        var path = Ax25Codec.ParsePath(beacon.Path ?? _settings.Current.Aprs.SelectedPath);
+        var digis = Ax25Codec.ParsePath(
+            string.IsNullOrWhiteSpace(beacon.Path)
+                ? AprsTxPath.Resolve(_settings.Current.Aprs)
+                : beacon.Path);
         var info = AprsCodec.BuildPositionInfo(beacon.Location, beacon.Comment);
         return Ax25Codec.EncodeUiFrame(
             Ax25Address.Parse("APRS"),
             Ax25Address.Parse(beacon.Callsign),
-            path,
+            digis,
             info);
     }
 
@@ -540,7 +555,9 @@ public sealed class MessageService
             : message.WasIgated ? HistoryLineKind.Igated : HistoryLineKind.Normal;
         return new HistoryLineEntry
         {
-            Text = $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}",
+            Text = message.IsOutgoing && !string.IsNullOrWhiteSpace(message.DigipeaterPath)
+                ? $"{message.TimestampDisplay}  {dir}  {message.FromCallsign}>{message.ToCallsign} via {message.DigipeaterPath}: {message.Body}"
+                : $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}",
             Kind = kind,
             TimestampUtc = message.TimestampUtc
         };
@@ -553,7 +570,9 @@ public sealed class MessageService
             : beacon.WasIgated ? HistoryLineKind.Igated : HistoryLineKind.Normal;
         return new HistoryLineEntry
         {
-            Text = $"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}",
+            Text = beacon.IsOutgoing && !string.IsNullOrWhiteSpace(beacon.Path)
+                ? $"{beacon.TimestampDisplay}  BEACON  via {beacon.Path}  {beacon.Summary}"
+                : $"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}",
             Kind = kind,
             TimestampUtc = beacon.TimestampUtc
         };

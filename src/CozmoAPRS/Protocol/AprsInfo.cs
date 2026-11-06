@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CozmoAPRS.Models;
 
 namespace CozmoAPRS.Protocol;
@@ -20,30 +21,188 @@ public sealed class AprsInfo
     public string RawText { get; init; } = string.Empty;
 }
 
-public static class AprsCodec
+/// <summary>
+/// APRS Information Field builders/parsers per APRS Protocol Reference 1.0.1
+/// (messages <c>:ADDRESSEE:text{id</c>; position reports with optional comment).
+/// </summary>
+public static partial class AprsCodec
 {
+    public const int MessageAddresseeWidth = 9;
+    public const int MessageTextMaxLength = 67;
+    public const int MessageIdMaxLength = 5;
+    public const char DefaultSymbolTable = '/';
+    public const char DefaultSymbolCode = '-'; // House / QTH
+
+    /// <summary>
+    /// Build a Message Information Field: <c>:ADDRESSEE:text{id</c>
+    /// (addressee exactly 9 chars, space-padded; optional 1–5 char msg id).
+    /// </summary>
     public static byte[] BuildMessageInfo(string addressee, string body, string? messageId)
     {
-        var addr = addressee.Trim().ToUpperInvariant().PadRight(9);
-        if (addr.Length > 9)
-            addr = addr[..9];
-        var idPart = string.IsNullOrEmpty(messageId) ? string.Empty : "{" + messageId;
-        return Encoding.ASCII.GetBytes($":{addr}:{body}{idPart}");
+        var addr = NormalizeAddressee(addressee);
+        var text = SanitizeMessageText(body);
+        var id = NormalizeMessageId(messageId);
+        var idPart = id.Length == 0 ? string.Empty : "{" + id;
+        return Encoding.ASCII.GetBytes($":{addr}:{text}{idPart}");
     }
 
+    /// <summary>
+    /// Build a position beacon Information Field with trailing comment (APRS 1.0.1).
+    /// Supports:
+    /// - uncompressed lat/long (+ optional symbol) → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>
+    /// - already-complete reports starting with <c>!</c>/<c>=</c>/<c>/</c>/<c>@</c>/Mic-E/` → pass-through + comment
+    /// - compressed body (symbol-table + 8 base-91 + symbol…) → <c>=</c> + body + comment
+    /// </summary>
     public static byte[] BuildPositionInfo(string? location, string? comment)
     {
-        // Prefer user-supplied APRS location text; otherwise a null position with comment.
-        var loc = string.IsNullOrWhiteSpace(location)
-            ? "0000.00N\\00000.00E-"
-            : location.Trim();
-        var cmt = comment ?? string.Empty;
+        var cmt = SanitizeComment(comment);
+        var loc = (location ?? string.Empty).Trim();
 
-        // If caller already provided a full info field (starts with position symbol), use as-is with comment.
-        if (loc.Length > 0 && loc[0] is '!' or '=' or '/' or '@' or ';' or '`')
-            return Encoding.ASCII.GetBytes(loc + cmt);
+        if (string.IsNullOrWhiteSpace(loc))
+            loc = $"0000.00N{DefaultSymbolTable}00000.00E{DefaultSymbolCode}";
 
-        return Encoding.ASCII.GetBytes($"={loc}{cmt}");
+        // Complete report with DTI (! = ; ` ' ). '/' and '@' may also be DTIs (timestamped)
+        // but can collide with a compressed body that begins with symbol table '/' — check that next.
+        if (loc.Length > 0 && loc[0] is '!' or '=' or ';' or '`' or '\'')
+            return Encoding.ASCII.GetBytes(AppendComment(loc, cmt));
+
+        // Compressed position body (symbol table + 8× base-91 + symbol…), with or without DTI.
+        if (LooksLikeCompressedBody(loc))
+            return Encoding.ASCII.GetBytes(AppendComment("=" + loc, cmt));
+
+        // Timestamped position reports (/… or @…) or other complete DTI forms.
+        if (loc.Length > 0 && loc[0] is '/' or '@')
+            return Encoding.ASCII.GetBytes(AppendComment(loc, cmt));
+
+        // Uncompressed lat/long — ensure symbol table+code, use '=' (messaging capable, no timestamp).
+        if (TryNormalizeUncompressed(loc, out var normalized))
+            return Encoding.ASCII.GetBytes("=" + normalized + cmt);
+
+        // Last resort: treat as raw position payload after '='.
+        return Encoding.ASCII.GetBytes("=" + loc + cmt);
+    }
+
+    public static string NormalizeAddressee(string addressee)
+    {
+        var raw = (addressee ?? string.Empty).Trim().ToUpperInvariant();
+        // Keep callsign-SSID / bulletin names; strip illegal chars for the 9-char field.
+        var sb = new StringBuilder(MessageAddresseeWidth);
+        foreach (var c in raw)
+        {
+            if (c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-')
+                sb.Append(c);
+            if (sb.Length == MessageAddresseeWidth)
+                break;
+        }
+
+        return sb.ToString().PadRight(MessageAddresseeWidth);
+    }
+
+    public static string SanitizeMessageText(string? body)
+    {
+        if (string.IsNullOrEmpty(body))
+            return string.Empty;
+
+        var sb = new StringBuilder(Math.Min(body.Length, MessageTextMaxLength));
+        foreach (var c in body)
+        {
+            // Spec: printable ASCII except | ~ { (TNC switch / msg-id introducer).
+            if (c is < (char)0x20 or > (char)0x7E)
+                continue;
+            if (c is '|' or '~' or '{')
+                continue;
+            sb.Append(c);
+            if (sb.Length >= MessageTextMaxLength)
+                break;
+        }
+
+        return sb.ToString();
+    }
+
+    public static string NormalizeMessageId(string? messageId)
+    {
+        if (string.IsNullOrWhiteSpace(messageId))
+            return string.Empty;
+
+        var sb = new StringBuilder(MessageIdMaxLength);
+        foreach (var c in messageId.Trim().ToUpperInvariant())
+        {
+            if (c is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+                sb.Append(c);
+            if (sb.Length >= MessageIdMaxLength)
+                break;
+        }
+
+        return sb.ToString();
+    }
+
+    public static string SanitizeComment(string? comment)
+    {
+        if (string.IsNullOrEmpty(comment))
+            return string.Empty;
+
+        var sb = new StringBuilder(comment.Length);
+        foreach (var c in comment)
+        {
+            if (c is < (char)0x20 or > (char)0x7E)
+                continue;
+            if (c is '|' or '~')
+                continue;
+            sb.Append(c);
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Normalize uncompressed coords to <c>DDMM.mmN/DDDMM.mmWsym</c> (default house symbol if omitted).
+    /// </summary>
+    public static bool TryNormalizeUncompressed(string location, out string normalized)
+    {
+        normalized = string.Empty;
+        var m = UncompressedLatLon().Match(location.Trim());
+        if (!m.Success)
+            return false;
+
+        var lat = m.Groups[1].Value.ToUpperInvariant();
+        var table = m.Groups[2].Value[0];
+        var lon = m.Groups[3].Value.ToUpperInvariant();
+        var symbol = m.Groups[4].Success && m.Groups[4].Value.Length > 0
+            ? m.Groups[4].Value[0]
+            : DefaultSymbolCode;
+
+        // Symbol must be printable ASCII; reject TNC switches.
+        if (symbol is '|' or '~' or '{' or '}')
+            symbol = DefaultSymbolCode;
+
+        normalized = $"{lat}{table}{lon}{symbol}";
+        return true;
+    }
+
+    public static bool LooksLikeCompressedBody(string body)
+    {
+        // Compressed: SymbolTable (/ or \) + 8 base-91 chars + SymbolCode (+ optional csT…).
+        if (body.Length < 10)
+            return false;
+        if (body[0] is not ('/' or '\\'))
+            return false;
+        for (var i = 1; i <= 8; i++)
+        {
+            if (body[i] is < '!' or > 'z')
+                return false;
+        }
+
+        return true;
+    }
+
+    private static string AppendComment(string report, string comment)
+    {
+        if (comment.Length == 0)
+            return report;
+        // Avoid duplicating an identical trailing comment already present.
+        if (report.EndsWith(comment, StringComparison.Ordinal))
+            return report;
+        return report + comment;
     }
 
     public static AprsInfo Parse(ReadOnlySpan<byte> information)
@@ -81,7 +240,6 @@ public static class AprsCodec
 
         if (text.Length > 0 && text[0] is '!' or '=' or '/' or '@' or ';' or '`' or '\'' or '>' or 'T' or '_')
         {
-            // Status '>' and telemetry 'T' treated as beacon-ish for the tree.
             return new AprsInfo
             {
                 Kind = AprsInfoKind.PositionOrBeacon,
@@ -143,4 +301,8 @@ public static class AprsCodec
             return false;
         return string.IsNullOrWhiteSpace(digipeaterPath);
     }
+
+    // lat + /|\ + lon + optional symbol code
+    [GeneratedRegex(@"^(\d{4}\.\d{2}[NnSs])([/\\])(\d{5}\.\d{2}[EeWw])(.?)", RegexOptions.CultureInvariant)]
+    private static partial Regex UncompressedLatLon();
 }
