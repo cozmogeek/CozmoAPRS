@@ -57,7 +57,7 @@
 
                 <TextBlock Text="Retry settings" FontWeight="SemiBold" Margin="0,12,0,0" />
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Retry messages up to" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Max Retry Count" VerticalAlignment="Center" />
                     <NumericUpDown Grid.Row="0" Grid.Column="1"
                                    Minimum="0" Maximum="99"
                                    Value="{Binding RetryCount}" />
