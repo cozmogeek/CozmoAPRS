@@ -42,7 +42,7 @@ public partial class MainWindow : Window
             return;
 
         vm.HistoryUpdated += (_, _) =>
-            Dispatcher.UIThread.Post(ScrollHistoryToBottomIfFollowing, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(ScrollHistoryToBottomIfFollowing, DispatcherPriority.Loaded);
         _historyScrollHooked = true;
     }
 
@@ -171,7 +171,16 @@ public partial class MainWindow : Window
         if (_suppressHistoryScrollTracking || DataContext is not MainViewModel vm)
             return;
 
-        // User scrolled away from bottom → pause auto-follow; at bottom → resume.
+        // New history lines grow Extent before Offset catches up. That must not clear
+        // follow-tail — otherwise auto-scroll never runs. Keep following and re-pin.
+        if (e.ExtentDelta.Y > 0 && Math.Abs(e.OffsetDelta.Y) < 0.5)
+        {
+            if (vm.HistoryFollowTail)
+                Dispatcher.UIThread.Post(ScrollHistoryToBottomIfFollowing, DispatcherPriority.Loaded);
+            return;
+        }
+
+        // Real user scroll (or programmatic offset change): pause when not at bottom.
         vm.HistoryFollowTail = IsHistoryAtBottom();
     }
 
@@ -183,12 +192,19 @@ public partial class MainWindow : Window
         _suppressHistoryScrollTracking = true;
         try
         {
+            // Scroll twice across layout passes so newly measured items are included.
             HistoryScrollViewer.ScrollToEnd();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (DataContext is MainViewModel follow && follow.HistoryFollowTail)
+                    HistoryScrollViewer.ScrollToEnd();
+                _suppressHistoryScrollTracking = false;
+            }, DispatcherPriority.Loaded);
         }
-        finally
+        catch
         {
-            // Allow layout to settle before re-enabling tracking.
-            Dispatcher.UIThread.Post(() => _suppressHistoryScrollTracking = false, DispatcherPriority.Background);
+            _suppressHistoryScrollTracking = false;
+            throw;
         }
     }
 
