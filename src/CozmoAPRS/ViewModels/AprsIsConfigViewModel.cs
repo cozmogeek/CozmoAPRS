@@ -142,7 +142,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         if (IgateSubmitMode == IgateSubmitMode.DirectOrListedDigis &&
             IgateSubmitPolicy.ParseCallsignList(AllowedIgateDigipeaters).Count == 0)
         {
-            error = "Enter at least one digipeater callsign (comma-separated), e.g. RS0ISS,DP0SNX.";
+            error = "Enter at least one digipeater callsign (comma-separated), e.g. RS0ISS,DP0SNX,BJ1SI.";
             ValidationError = error;
             return false;
         }

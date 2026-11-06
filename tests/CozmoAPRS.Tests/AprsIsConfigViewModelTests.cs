@@ -9,7 +9,7 @@ public class AprsIsConfigViewModelTests
     private static AprsIsConfigViewModel.Snapshot BaseSnapshot() => new(
         EnableRfToIgate: true,
         IgateSubmitMode: IgateSubmitMode.DirectOrListedDigis,
-        AllowedIgateDigipeaters: "RS0ISS,DP0SNX",
+        AllowedIgateDigipeaters: "RS0ISS,DP0SNX,BJ1SI",
         Passcode: "12345",
         SelectedServer: "noam.aprs2.net",
         ServerPort: 14580,

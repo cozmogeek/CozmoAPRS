@@ -16,7 +16,7 @@ public sealed class AprsIsSettings
 
     /// <summary>
     /// Comma-separated digipeater callsigns for <see cref="IgateSubmitMode.DirectOrListedDigis"/>
-    /// (default RS0ISS,DP0SNX). Matched against the heard digi path (SSID optional; '*' ignored).
+    /// (default RS0ISS,DP0SNX,BJ1SI). Matched against the heard digi path (SSID optional; '*' ignored).
     /// </summary>
     public string AllowedIgateDigipeaters { get; set; } = IgateSubmitPolicyDefaults.AllowedDigipeaters;
 

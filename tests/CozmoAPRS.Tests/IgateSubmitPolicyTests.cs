@@ -25,18 +25,20 @@ public class IgateSubmitPolicyTests
     [InlineData("ARISS,RS0ISS", true)]
     [InlineData("RS0ISS-1*", true)]
     [InlineData("DP0SNX*", true)]
+    [InlineData("BJ1SI*", true)]
     [InlineData("WIDE1-1*,WIDE2-1*", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void DirectOrListed_MatchesPathOrDirect(string? path, bool expectedViaPath)
     {
+        const string allow = IgateSubmitPolicyDefaults.AllowedDigipeaters;
         Assert.True(IgateSubmitPolicy.Allows(
-            IgateSubmitMode.DirectOrListedDigis, heardDirect: true, path, "RS0ISS,DP0SNX"));
+            IgateSubmitMode.DirectOrListedDigis, heardDirect: true, path, allow));
 
         Assert.Equal(
             expectedViaPath,
             IgateSubmitPolicy.Allows(
-                IgateSubmitMode.DirectOrListedDigis, heardDirect: false, path, "RS0ISS,DP0SNX"));
+                IgateSubmitMode.DirectOrListedDigis, heardDirect: false, path, allow));
     }
 
     [Fact]

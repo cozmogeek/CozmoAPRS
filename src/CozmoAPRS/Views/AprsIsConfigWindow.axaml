@@ -45,7 +45,7 @@
                              IsChecked="{Binding SubmitModeDirectOrListedDigis}"
                              Margin="0,2,0,0" />
                 <TextBox Text="{Binding AllowedIgateDigipeaters}"
-                         PlaceholderText="RS0ISS,DP0SNX"
+                         PlaceholderText="RS0ISS,DP0SNX,BJ1SI"
                          IsEnabled="{Binding AllowedDigipeatersEnabled}"
                          Margin="24,4,0,0"
                          ToolTip.Tip="Comma-separated digipeater callsigns. A packet is iGated if heard direct or if its digi path includes one of these calls." />
