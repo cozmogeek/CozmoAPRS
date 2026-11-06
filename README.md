@@ -90,7 +90,7 @@ Set your **callsign** in **APRS Config** before transmitting. APRS-IS passcode i
 1. Run a KISS TCP server (e.g. Dire Wolf `AGWPORT`/`KISSPORT`, or a kissutil/TCP bridge) on `127.0.0.1:8100` (default).
 2. **TNC Config** → mode **NetworkKiss** → host/port → enable **Automatically Reconnect**.
 3. Click the TNC stoplight (or restart with auto-connect) until status shows **TNC Connected to host:port**.
-4. Send Message / Send Beacon (F1) — frames are AX.25 UI over KISS (not raw TNC-2 text).
+4. Send Message (F6) / Send Beacon (F1) — frames are AX.25 UI over KISS (not raw TNC-2 text).
 5. Traffic heard on the TNC appears in the tree; with APRS-IS connected and **Enable RF to iGate**, heard packets are iGated as TNC-2 text.
 
 ### Serial KISS
