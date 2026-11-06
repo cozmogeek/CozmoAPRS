@@ -217,10 +217,11 @@
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                 <TextBlock Text="Log (UTC)"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="Newest 500 lines. Double-click callsign → raw; GPS → map."
+                                <TextBlock Text="Newest 500 lines. Selectable — Ctrl+C / right-click Copy. Double-click callsign → raw; GPS → map."
                                            Classes="muted"
                                            FontSize="11"
-                                           Margin="0,2,0,0" />
+                                           Margin="0,2,0,0"
+                                           TextWrapping="Wrap" />
                             </StackPanel>
                             <Button Grid.Column="1"
                                     Content="Jump to bottom"
@@ -236,12 +237,23 @@
                             <ItemsControl ItemsSource="{Binding HistoryLines}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:HistoryLineEntry">
-                                        <TextBlock Text="{Binding Text}"
-                                                   Foreground="{Binding Kind, Converter={x:Static conv:HistoryLineKindToBrushConverter.Instance}}"
-                                                   FontFamily="Consolas, Courier New, monospace"
-                                                   TextWrapping="NoWrap"
-                                                   DoubleTapped="OnHistoryLineDoubleTapped"
-                                                   ToolTip.Tip="Double-click callsign (raw) or GPS coords (map) on aprs.fi" />
+                                        <SelectableTextBlock Text="{Binding Text}"
+                                                             Foreground="{Binding Kind, Converter={x:Static conv:HistoryLineKindToBrushConverter.Instance}}"
+                                                             FontFamily="Consolas, Courier New, monospace"
+                                                             TextWrapping="NoWrap"
+                                                             Focusable="True"
+                                                             DoubleTapped="OnHistoryLineDoubleTapped"
+                                                             ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map) on aprs.fi">
+                                            <SelectableTextBlock.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Copy"
+                                                              InputGesture="Ctrl+C"
+                                                              Click="OnLogCopyClick" />
+                                                    <MenuItem Header="Copy line"
+                                                              Click="OnLogCopyLineClick" />
+                                                </ContextMenu>
+                                            </SelectableTextBlock.ContextMenu>
+                                        </SelectableTextBlock>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

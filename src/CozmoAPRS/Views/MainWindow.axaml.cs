@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.ViewModels;
 
@@ -137,11 +139,55 @@ public partial class MainWindow : Window
         if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
             return;
 
+        // Prefer not navigating away when the user is selecting text to copy.
+        if (sender is SelectableTextBlock { SelectionStart: var a, SelectionEnd: var b } && a != b)
+            return;
+
         var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
         var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
         if (await TryOpenAprsFiFromTextAsync(tb.Text, index, context))
             e.Handled = true;
+    }
+
+    private async void OnLogCopyClick(object? sender, RoutedEventArgs e)
+    {
+        var stb = GetLogLineFromMenu(sender);
+        if (stb is null)
+            return;
+
+        var text = !string.IsNullOrEmpty(stb.SelectedText) ? stb.SelectedText : stb.Text;
+        await CopyTextAsync(text);
+    }
+
+    private async void OnLogCopyLineClick(object? sender, RoutedEventArgs e)
+    {
+        var stb = GetLogLineFromMenu(sender);
+        if (stb is null)
+            return;
+
+        await CopyTextAsync(stb.Text);
+    }
+
+    private static SelectableTextBlock? GetLogLineFromMenu(object? sender)
+    {
+        if (sender is not MenuItem item)
+            return null;
+
+        var menu = item.Parent as ContextMenu ?? item.FindAncestorOfType<ContextMenu>();
+        return menu?.PlacementTarget as SelectableTextBlock;
+    }
+
+    private async Task CopyTextAsync(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
+            return;
+
+        await clipboard.SetTextAsync(text);
     }
 
     private async void OnDetailBodyDoubleTapped(object? sender, TappedEventArgs e)
