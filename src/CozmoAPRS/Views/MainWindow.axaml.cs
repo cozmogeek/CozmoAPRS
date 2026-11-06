@@ -38,10 +38,16 @@ public partial class MainWindow : Window
         ApplyTreeWidthFromSettings();
         ApplyHistoryHeightFromSettings();
         HookHistoryUpdates();
+        RebuildHistoryLogInlines();
         ScrollHistoryToBottomIfFollowing();
     }
 
-    private void OnDataContextChangedHookHistory(object? sender, EventArgs e) => HookHistoryUpdates();
+    private void OnDataContextChangedHookHistory(object? sender, EventArgs e)
+    {
+        _historyScrollHooked = false;
+        HookHistoryUpdates();
+        RebuildHistoryLogInlines();
+    }
 
     private void HookHistoryUpdates()
     {
@@ -49,8 +55,20 @@ public partial class MainWindow : Window
             return;
 
         vm.HistoryUpdated += (_, _) =>
-            Dispatcher.UIThread.Post(ScrollHistoryToBottomIfFollowing, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() =>
+            {
+                RebuildHistoryLogInlines();
+                ScrollHistoryToBottomIfFollowing();
+            }, DispatcherPriority.Loaded);
         _historyScrollHooked = true;
+    }
+
+    private void RebuildHistoryLogInlines()
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        HistoryLogFormatter.RebuildInlines(HistoryLogText.Inlines!, vm.HistoryLines);
     }
 
     private void ApplyTreeWidthFromSettings()
@@ -136,7 +154,11 @@ public partial class MainWindow : Window
 
     private async void OnHistoryLineDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
+        if (sender is not TextBlock tb)
+            return;
+
+        var text = tb.Inlines?.Text ?? tb.Text;
+        if (string.IsNullOrEmpty(text))
             return;
 
         // Prefer not navigating away when the user is selecting text to copy.
@@ -146,30 +168,37 @@ public partial class MainWindow : Window
         var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
         var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
-        if (await TryOpenAprsFiFromTextAsync(tb.Text, index, context))
+        if (await TryOpenAprsFiFromTextAsync(text, index, context))
             e.Handled = true;
     }
 
     private async void OnLogCopyClick(object? sender, RoutedEventArgs e)
     {
-        var stb = GetLogLineFromMenu(sender);
-        if (stb is null)
-            return;
-
-        var text = !string.IsNullOrEmpty(stb.SelectedText) ? stb.SelectedText : stb.Text;
+        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
+        var text = !string.IsNullOrEmpty(stb.SelectedText)
+            ? stb.SelectedText
+            : stb.Inlines?.Text ?? stb.Text;
         await CopyTextAsync(text);
     }
 
     private async void OnLogCopyLineClick(object? sender, RoutedEventArgs e)
     {
-        var stb = GetLogLineFromMenu(sender);
-        if (stb is null)
-            return;
-
-        await CopyTextAsync(stb.Text);
+        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
+        var full = stb.Inlines?.Text ?? stb.Text ?? string.Empty;
+        var index = stb.SelectionStart;
+        if (stb.SelectionStart != stb.SelectionEnd)
+            index = Math.Min(stb.SelectionStart, stb.SelectionEnd);
+        await CopyTextAsync(HistoryLogFormatter.GetLineAt(full, index));
     }
 
-    private static SelectableTextBlock? GetLogLineFromMenu(object? sender)
+    private void OnLogSelectAllClick(object? sender, RoutedEventArgs e)
+    {
+        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
+        stb.Focus();
+        stb.SelectAll();
+    }
+
+    private static SelectableTextBlock? GetLogTextFromMenu(object? sender)
     {
         if (sender is not MenuItem item)
             return null;

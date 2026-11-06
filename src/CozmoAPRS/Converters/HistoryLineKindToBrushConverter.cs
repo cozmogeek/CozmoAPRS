@@ -15,18 +15,17 @@ public sealed class HistoryLineKindToBrushConverter : IValueConverter
     private static readonly IBrush AprsIsDebug = new SolidColorBrush(Color.Parse("#38BDF8"));  // sky
     private static readonly IBrush Normal = new SolidColorBrush(Color.Parse("#E5E5E5"));
 
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    public static IBrush BrushFor(HistoryLineKind kind) => kind switch
     {
-        var kind = value as HistoryLineKind? ?? HistoryLineKind.Normal;
-        return kind switch
-        {
-            HistoryLineKind.OwnSent => OwnSent,
-            HistoryLineKind.Igated => Igated,
-            HistoryLineKind.AprsIsError => AprsIsError,
-            HistoryLineKind.AprsIsDebug => AprsIsDebug,
-            _ => Normal
-        };
-    }
+        HistoryLineKind.OwnSent => OwnSent,
+        HistoryLineKind.Igated => Igated,
+        HistoryLineKind.AprsIsError => AprsIsError,
+        HistoryLineKind.AprsIsDebug => AprsIsDebug,
+        _ => Normal
+    };
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        BrushFor(value as HistoryLineKind? ?? HistoryLineKind.Normal);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

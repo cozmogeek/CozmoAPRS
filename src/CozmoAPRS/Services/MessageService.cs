@@ -612,8 +612,9 @@ public sealed class MessageService
             message.WasIgated = true;
             if (historyEntry is not null && historyEntry.Kind != HistoryLineKind.OwnSent)
                 historyEntry.Kind = HistoryLineKind.Igated;
-            // Persist only — do not rebuild the traffic tree for an iGate flag flip.
+            // Persist + refresh Log colors (single SelectableTextBlock rebuilds on LogUpdated).
             NotifyChanged();
+            RaiseLogUpdated();
         });
     }
 
@@ -625,6 +626,7 @@ public sealed class MessageService
             if (historyEntry is not null && historyEntry.Kind != HistoryLineKind.OwnSent)
                 historyEntry.Kind = HistoryLineKind.Igated;
             NotifyChanged();
+            RaiseLogUpdated();
         });
     }
 

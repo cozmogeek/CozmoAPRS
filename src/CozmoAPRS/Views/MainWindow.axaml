@@ -1,8 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
-        xmlns:conv="using:CozmoAPRS.Converters"
-        xmlns:models="using:CozmoAPRS.Models"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
@@ -295,7 +293,7 @@
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                 <TextBlock Text="Log (UTC)"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="Newest 500 lines. Selectable — Ctrl+C / right-click Copy. Double-click callsign → raw; GPS → map."
+                                <TextBlock Text="Newest 500 lines. Multi-line select — drag / Shift+arrows, Ctrl+C or right-click Copy. Double-click callsign → raw; GPS → map."
                                            Classes="muted"
                                            FontSize="11"
                                            Margin="0,2,0,0"
@@ -312,29 +310,25 @@
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto"
                                       ScrollChanged="OnHistoryScrollChanged">
-                            <ItemsControl ItemsSource="{Binding HistoryLines}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="models:HistoryLineEntry">
-                                        <SelectableTextBlock Text="{Binding Text}"
-                                                             Foreground="{Binding Kind, Converter={x:Static conv:HistoryLineKindToBrushConverter.Instance}}"
-                                                             FontFamily="Consolas, Courier New, monospace"
-                                                             TextWrapping="NoWrap"
-                                                             Focusable="True"
-                                                             DoubleTapped="OnHistoryLineDoubleTapped"
-                                                             ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map) on aprs.fi">
-                                            <SelectableTextBlock.ContextMenu>
-                                                <ContextMenu>
-                                                    <MenuItem Header="Copy"
-                                                              InputGesture="Ctrl+C"
-                                                              Click="OnLogCopyClick" />
-                                                    <MenuItem Header="Copy line"
-                                                              Click="OnLogCopyLineClick" />
-                                                </ContextMenu>
-                                            </SelectableTextBlock.ContextMenu>
-                                        </SelectableTextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <!-- One SelectableTextBlock so selection can span lines; colors via Run Inlines. -->
+                            <SelectableTextBlock x:Name="HistoryLogText"
+                                                 FontFamily="Consolas, Courier New, monospace"
+                                                 TextWrapping="NoWrap"
+                                                 Focusable="True"
+                                                 DoubleTapped="OnHistoryLineDoubleTapped"
+                                                 ToolTip.Tip="Drag or Shift+arrow to select across lines. Ctrl+C / right-click Copy. Double-click callsign (raw) or GPS (map).">
+                                <SelectableTextBlock.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Copy"
+                                                  InputGesture="Ctrl+C"
+                                                  Click="OnLogCopyClick" />
+                                        <MenuItem Header="Copy line"
+                                                  Click="OnLogCopyLineClick" />
+                                        <MenuItem Header="Select all"
+                                                  Click="OnLogSelectAllClick" />
+                                    </ContextMenu>
+                                </SelectableTextBlock.ContextMenu>
+                            </SelectableTextBlock>
                         </ScrollViewer>
                     </DockPanel>
                 </Border>
