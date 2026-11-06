@@ -58,11 +58,25 @@ public partial class MainViewModel : ViewModelBase
     private Avalonia.Media.IBrush _rxBrush =
         new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#6B7280"));
 
+    /// <summary>Brush for the APRS-IS stoplight (supports brief yellowish-green activity flash).</summary>
+    [ObservableProperty]
+    private Avalonia.Media.IBrush _aprsIsBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
+
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
     public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
 
     public event EventHandler? HistoryUpdated;
+
+    private static readonly Avalonia.Media.IBrush AprsIsConnectedBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#22C55E"));
+    private static readonly Avalonia.Media.IBrush AprsIsConnectingBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EAB308"));
+    private static readonly Avalonia.Media.IBrush AprsIsDisconnectedBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
+    private static readonly Avalonia.Media.IBrush AprsIsActivityBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#A3E635")); // yellowish-green
 
     private readonly TreeNodeViewModel _directInbox;
     private readonly TreeNodeViewModel _messagesRoot;
@@ -70,6 +84,8 @@ public partial class MainViewModel : ViewModelBase
     private readonly TreeNodeViewModel _outboxRoot;
     private readonly DispatcherTimer _clockTimer;
     private readonly DispatcherTimer _rxPulseTimer;
+    private readonly DispatcherTimer _aprsIsPulseTimer;
+    private bool _aprsIsActivityLit;
 
     public MainViewModel() : this(new AppServices())
     {
@@ -93,6 +109,8 @@ public partial class MainViewModel : ViewModelBase
 
         _services.Tnc.StateChanged += (_, _) => RefreshConnectionStatus();
         _services.AprsIs.StateChanged += (_, _) => RefreshConnectionStatus();
+        _services.AprsIs.ServerActivity += (_, _) =>
+            Dispatcher.UIThread.Post(PulseAprsIsActivity);
 
         // Incremental tree updates — avoid full rebuild/sort on every RF packet (overnight hang / RAM).
         _services.Messages.ItemAdded += (_, item) =>
@@ -117,6 +135,14 @@ public partial class MainViewModel : ViewModelBase
         _services.Messages.RfPacketHeard += (_, _) =>
             Dispatcher.UIThread.Post(PulseRxIndicator);
 
+        _aprsIsPulseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _aprsIsPulseTimer.Tick += (_, _) =>
+        {
+            _aprsIsPulseTimer.Stop();
+            _aprsIsActivityLit = false;
+            AprsIsBrush = BrushForAprsIsState(AprsIsState);
+        };
+
         // Only seed demo traffic when nothing was restored from messages.json.
         if (!_services.Messages.LoadedFromDisk &&
             _services.Messages.Messages.Count == 0 &&
@@ -140,11 +166,26 @@ public partial class MainViewModel : ViewModelBase
         _rxPulseTimer.Start();
     }
 
+    private void PulseAprsIsActivity()
+    {
+        _aprsIsActivityLit = true;
+        AprsIsBrush = AprsIsActivityBrush;
+        _aprsIsPulseTimer.Stop();
+        _aprsIsPulseTimer.Start();
+    }
+
     partial void OnRxLitChanged(bool value)
     {
         if (!value)
             RxBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#6B7280"));
     }
+
+    private static Avalonia.Media.IBrush BrushForAprsIsState(ConnectionState state) => state switch
+    {
+        ConnectionState.Connected => AprsIsConnectedBrush,
+        ConnectionState.Connecting => AprsIsConnectingBrush,
+        _ => AprsIsDisconnectedBrush
+    };
 
     partial void OnOnlyShowDirectPacketsChanged(bool value)
     {
@@ -386,6 +427,8 @@ public partial class MainViewModel : ViewModelBase
         {
             AprsIsState = _services.AprsIs.State;
             AprsIsStatusText = _services.AprsIs.StatusText;
+            if (!_aprsIsActivityLit)
+                AprsIsBrush = BrushForAprsIsState(AprsIsState);
             TncState = _services.Tnc.State;
             TncStatusText = _services.Tnc.StatusText;
         });

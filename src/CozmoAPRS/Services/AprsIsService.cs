@@ -72,6 +72,7 @@ public sealed class AprsIsService : IAprsIsService
     }
 
     public event EventHandler? StateChanged;
+    public event EventHandler? ServerActivity;
     public event EventHandler<string>? ServerError;
     public event EventHandler<string>? DebugLog;
 
@@ -283,6 +284,9 @@ public sealed class AprsIsService : IAprsIsService
         if (!line.StartsWith('#'))
             return; // discard traffic packets (RF-only messaging UX)
 
+        // Any server '#' line (keepalive, logresp, error) pulses the APRS-IS stoplight.
+        ServerActivity?.Invoke(this, EventArgs.Empty);
+
         switch (AprsIsServerLine.ClassifyLogResp(line))
         {
             case AprsIsLogRespKind.Unverified:
@@ -303,9 +307,16 @@ public sealed class AprsIsService : IAprsIsService
         }
 
         if (AprsIsServerLine.LooksLikeServerError(line))
+        {
             RaiseError($"APRS-IS: {line}");
-        else
-            RaiseDebug($"APRS-IS: {line}");
+            return;
+        }
+
+        // Periodic keepalives (# aprsc, …) — activity flash only; do not flood the Log.
+        if (AprsIsServerLine.IsPeriodicStatusComment(line))
+            return;
+
+        RaiseDebug($"APRS-IS: {line}");
     }
 
     private void RaiseIgateSkipOnce(string message)

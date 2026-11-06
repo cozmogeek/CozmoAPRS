@@ -15,12 +15,19 @@ public interface IAprsIsService : IAsyncDisposable
 
     event EventHandler? StateChanged;
 
+    /// <summary>
+    /// Raised when any APRS-IS <c>#</c> server/control line arrives (logresp, keepalive, errors).
+    /// Used to briefly flash the APRS-IS stoplight; does not imply a Log entry.
+    /// </summary>
+    event EventHandler? ServerActivity;
+
     /// <summary>Raised for login rejects, # logresp failures, connect/write/iGate errors (user-visible).</summary>
     event EventHandler<string>? ServerError;
 
     /// <summary>
     /// Optional debug lines (connect/disconnect, verified # logresp, iGate submits).
     /// Raised only when AprsIsSettings.LogDebugToHistory is on.
+    /// Periodic <c># aprsc</c>-style keepalives are not raised here.
     /// </summary>
     event EventHandler<string>? DebugLog;
 

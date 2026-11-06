@@ -55,7 +55,8 @@
                             ToolTip.Tip="Click to enable/disable APRS-IS">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse Width="12" Height="12"
-                                     Fill="{Binding AprsIsState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                                     Fill="{Binding AprsIsBrush}"
+                                     ToolTip.Tip="Flashes yellowish-green ~0.5s on any APRS-IS # server line (incl. keepalives)" />
                             <TextBlock Text="{Binding AprsIsStatusText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>

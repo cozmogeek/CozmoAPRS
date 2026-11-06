@@ -521,12 +521,13 @@ public sealed class MessageService
                     digipeaterPath,
                     cfg.AllowedIgateDigipeaters))
             {
-                if (cfg.LogDebugToHistory)
-                {
-                    AppendAprsIsHistory(
-                        $"APRS-IS: iGate skipped by submit mode ({cfg.IgateSubmitMode}) — {TruncatePacket(aprsPacket)}",
-                        HistoryLineKind.AprsIsDebug);
-                }
+                // Verbose debug (commented out for now — re-enable for submit-mode troubleshooting):
+                // if (cfg.LogDebugToHistory)
+                // {
+                //     AppendAprsIsHistory(
+                //         $"APRS-IS: iGate skipped by submit mode ({cfg.IgateSubmitMode}) — {TruncatePacket(aprsPacket)}",
+                //         HistoryLineKind.AprsIsDebug);
+                // }
 
                 return;
             }

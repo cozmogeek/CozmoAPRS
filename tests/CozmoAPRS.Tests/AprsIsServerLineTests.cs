@@ -37,4 +37,14 @@ public class AprsIsServerLineTests
         Assert.False(AprsIsServerLine.TryParseLogRespServer("# server T2RDU alone", out _));
         Assert.False(AprsIsServerLine.TryParseLogRespServer("N0CALL>APRS:hi", out _));
     }
+
+    [Theory]
+    [InlineData("# aprsc 2.1.11-g80df3c5 6 Nov 2024 20:15:32 GMT T2RDU 1.2.3.4:14580", true)]
+    [InlineData("# APRSC 2.1.4-gabc 1 Jan 2024 00:00:00 GMT NOAM 0.0.0.0:14580", true)]
+    [InlineData("# javAPRSSrvr 4.4.0", true)]
+    [InlineData("# logresp N0CALL verified, server T2RDU", false)]
+    [InlineData("# Invalid passcode", false)]
+    [InlineData("N0CALL>APRS:hello", false)]
+    public void IsPeriodicStatusComment(string line, bool expected) =>
+        Assert.Equal(expected, AprsIsServerLine.IsPeriodicStatusComment(line));
 }
