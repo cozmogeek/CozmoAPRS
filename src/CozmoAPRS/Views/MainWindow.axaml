@@ -185,7 +185,7 @@
                                DoubleTapped="OnDetailTitleDoubleTapped"
                                ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
                     <TextBlock DockPanel.Dock="Top"
-                               Text="Tree: double-click callsign to compose. Detail/history: callsign → aprs.fi raw; GPS coords → aprs.fi map."
+                               Text="Tree: double-click callsign to compose. Detail/Log: callsign → aprs.fi raw; GPS coords → aprs.fi map."
                                Classes="muted"
                                Margin="0,0,0,8"
                                FontSize="12"
@@ -215,9 +215,9 @@
                     <DockPanel>
                         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-                                <TextBlock Text="Message history (UTC)"
+                                <TextBlock Text="Log (UTC)"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="Double-click callsign → raw packets; GPS coords → map."
+                                <TextBlock Text="Newest 500 lines. Double-click callsign → raw; GPS → map."
                                            Classes="muted"
                                            FontSize="11"
                                            Margin="0,2,0,0" />
@@ -227,7 +227,7 @@
                                     Command="{Binding JumpHistoryToBottomCommand}"
                                     Padding="10,4"
                                     VerticalAlignment="Center"
-                                    ToolTip.Tip="Scroll to the newest history line" />
+                                    ToolTip.Tip="Scroll to the newest log line" />
                         </Grid>
                         <ScrollViewer x:Name="HistoryScrollViewer"
                                       HorizontalScrollBarVisibility="Auto"

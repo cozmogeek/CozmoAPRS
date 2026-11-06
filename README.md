@@ -6,15 +6,16 @@ Built with **.NET 10** and **Avalonia UI** (dark theme by default). Targets **Wi
 
 ## Features (v1)
 
-- Messaging-first main window (Direct Inbox / Messages / Beacons / Outbox tree + detail + history)
+- Messaging-first main window (Direct Inbox / Messages / Beacons / Outbox tree + detail + Log)
+- Log pane (UTC, capped at 500 lines): own TX (red), RF→iGate (green), APRS-IS errors (amber), optional debug (sky)
+- Traffic tree updates incrementally per packet (no full rebuild/sort each frame); messages/beacons capped at 500
 - “Only show direct packets” traffic-tree filter (hides digipeated-only RX; persists in settings)
 - APRS, TNC (Network KISS + Serial KISS), and APRS-IS configuration panels
 - Unified KISS TNC service: TCP and serial transports, keepalive / broken-link detection, auto-reconnect
 - AX.25 UI frame encode/decode + APRS message/position info fields over KISS
 - APRS-IS / TNC connection stoplights, plus an RX stoplight (grey idle; green ~0.5s on any RF packet heard from the TNC)
-- Message history colors: own TX (red), successful RF→iGate write (green), APRS-IS errors (amber), optional APRS-IS debug (sky) — connect/disconnect / `# logresp` / iGate submits when enabled in APRS-IS Config
-- Double-click a callsign in message history/detail to open `https://aprs.fi/?c=raw&call=…` in the default browser
-- Double-click GPS coordinates (history, detail, beacon text, APRS Config location) to open `https://aprs.fi/#!call=…` for the associated station
+- Double-click a callsign in Log/detail to open `https://aprs.fi/?c=raw&call=…` in the default browser
+- Double-click GPS coordinates (Log, detail, beacon text, APRS Config location) to open `https://aprs.fi/#!call=…` for the associated station
 - UTC timestamps with trailing `Z`
 - RF→iGate policy:
   - Local TX is sent via TNC only (never pushed directly to APRS-IS)

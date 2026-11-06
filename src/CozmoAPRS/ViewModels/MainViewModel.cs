@@ -93,11 +93,16 @@ public partial class MainViewModel : ViewModelBase
 
         _services.Tnc.StateChanged += (_, _) => RefreshConnectionStatus();
         _services.AprsIs.StateChanged += (_, _) => RefreshConnectionStatus();
-        _services.Messages.Changed += (_, _) => Dispatcher.UIThread.Post(() =>
-        {
-            RebuildTree();
-            HistoryUpdated?.Invoke(this, EventArgs.Empty);
-        });
+
+        // Incremental tree updates — avoid full rebuild/sort on every RF packet (overnight hang / RAM).
+        _services.Messages.ItemAdded += (_, item) =>
+            Dispatcher.UIThread.Post(() => UpsertTrafficItem(item));
+        _services.Messages.ItemRemoved += (_, item) =>
+            Dispatcher.UIThread.Post(() => RemoveTrafficItem(item));
+        _services.Messages.TrafficReset += (_, _) =>
+            Dispatcher.UIThread.Post(RebuildTree);
+        _services.Messages.LogUpdated += (_, _) =>
+            Dispatcher.UIThread.Post(() => HistoryUpdated?.Invoke(this, EventArgs.Empty));
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _clockTimer.Tick += (_, _) => StatusClock = UtcTimestamp.NowFormatted();
@@ -384,6 +389,234 @@ public partial class MainViewModel : ViewModelBase
             TncState = _services.Tnc.State;
             TncStatusText = _services.Tnc.StatusText;
         });
+    }
+
+    private void UpsertTrafficItem(object item)
+    {
+        switch (item)
+        {
+            case AprsMessage message:
+                UpsertMessage(message);
+                break;
+            case AprsBeacon beacon:
+                UpsertBeacon(beacon);
+                break;
+        }
+    }
+
+    private void RemoveTrafficItem(object item)
+    {
+        switch (item)
+        {
+            case AprsMessage message:
+                RemoveMessageNode(message);
+                break;
+            case AprsBeacon beacon:
+                RemoveBeaconNode(beacon);
+                break;
+        }
+    }
+
+    private void UpsertMessage(AprsMessage message)
+    {
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        var onlyDirect = OnlyShowDirectPackets;
+        if (!PassesDirectPacketFilter(onlyDirect, message.IsOutgoing, message.HeardDirect))
+            return;
+
+        var msgKey = MessageKey(message);
+        var emphasize = !message.IsOutgoing && message.HeardDirect;
+
+        // Direct Inbox
+        if (!string.IsNullOrEmpty(myCall) &&
+            (string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+             (message.IsOutgoing && string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+        {
+            var other = string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase)
+                ? message.FromCallsign.ToUpperInvariant()
+                : message.ToCallsign.ToUpperInvariant();
+            var parent = GetOrCreateGroupNode(
+                _directInbox,
+                $"direct|{other}",
+                other,
+                "direct",
+                other,
+                defaultExpanded: true);
+            if (parent.Children.Any(c => c.StableKey == msgKey))
+                return;
+            parent.Children.Add(new TreeNodeViewModel
+            {
+                Title = $"{message.TimestampDisplay}  {(message.IsOutgoing ? "You" : message.FromCallsign)}: {Truncate(message.Body, 40)}",
+                NodeKind = "message",
+                Callsign = other,
+                StableKey = msgKey,
+                Payload = message,
+                EmphasizeDirect = emphasize,
+                IsExpanded = false
+            });
+            if (emphasize)
+                parent.EmphasizeDirect = true;
+            RefreshMessageGroupDetail(parent);
+        }
+        else
+        {
+            // Overheard Messages
+            var thread = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
+            var parent = GetOrCreateGroupNode(
+                _messagesRoot,
+                $"thread|{thread}",
+                thread,
+                "thread",
+                callsign: null,
+                defaultExpanded: false);
+            if (parent.Children.Any(c => c.StableKey == msgKey))
+                return;
+            parent.Children.Add(new TreeNodeViewModel
+            {
+                Title = $"{message.TimestampDisplay}  {message.FromCallsign} → {message.ToCallsign}: {Truncate(message.Body, 40)}",
+                NodeKind = "message",
+                StableKey = msgKey,
+                Payload = message,
+                EmphasizeDirect = emphasize,
+                IsExpanded = false
+            });
+            if (emphasize)
+                parent.EmphasizeDirect = true;
+            RefreshMessageGroupDetail(parent);
+        }
+
+        if (message.IsOutgoing)
+        {
+            var to = message.ToCallsign.ToUpperInvariant();
+            var parent = GetOrCreateGroupNode(
+                _outboxRoot,
+                $"outbox-call|{to}",
+                to,
+                "outbox-call",
+                to,
+                defaultExpanded: false);
+            if (!parent.Children.Any(c => c.StableKey == msgKey))
+            {
+                parent.Children.Add(new TreeNodeViewModel
+                {
+                    Title = $"{message.TimestampDisplay}  {Truncate(message.Body, 48)}",
+                    NodeKind = "message",
+                    Callsign = to,
+                    StableKey = msgKey,
+                    Payload = message,
+                    IsExpanded = false
+                });
+                RefreshMessageGroupDetail(parent);
+            }
+        }
+    }
+
+    private void UpsertBeacon(AprsBeacon beacon)
+    {
+        if (!PassesDirectPacketFilter(OnlyShowDirectPackets, beacon.IsOutgoing, beacon.HeardDirect))
+            return;
+
+        var call = beacon.Callsign.ToUpperInvariant();
+        var parent = GetOrCreateGroupNode(
+            _beaconsRoot,
+            $"beacon-call|{call}",
+            call,
+            "beacon-call",
+            call,
+            defaultExpanded: false);
+        var beaconKey = BeaconKey(beacon);
+        if (parent.Children.Any(c => c.StableKey == beaconKey))
+            return;
+
+        var emphasize = !beacon.IsOutgoing && beacon.HeardDirect;
+        parent.Children.Add(new TreeNodeViewModel
+        {
+            Title = $"{beacon.TimestampDisplay}  {Truncate(beacon.Comment ?? "", 48)}",
+            NodeKind = "beacon",
+            Callsign = beacon.Callsign,
+            StableKey = beaconKey,
+            Payload = beacon,
+            EmphasizeDirect = emphasize,
+            IsExpanded = false
+        });
+        if (emphasize)
+            parent.EmphasizeDirect = true;
+    }
+
+    private void RemoveMessageNode(AprsMessage message)
+    {
+        var key = MessageKey(message);
+        RemoveLeafByKey(_directInbox, key);
+        RemoveLeafByKey(_messagesRoot, key);
+        RemoveLeafByKey(_outboxRoot, key);
+    }
+
+    private void RemoveBeaconNode(AprsBeacon beacon)
+    {
+        RemoveLeafByKey(_beaconsRoot, BeaconKey(beacon));
+    }
+
+    private static void RemoveLeafByKey(TreeNodeViewModel root, string leafKey)
+    {
+        for (var i = root.Children.Count - 1; i >= 0; i--)
+        {
+            var group = root.Children[i];
+            var leaf = group.Children.FirstOrDefault(c => c.StableKey == leafKey);
+            if (leaf is null)
+                continue;
+            group.Children.Remove(leaf);
+            if (group.Children.Count == 0)
+                root.Children.RemoveAt(i);
+            else
+            {
+                group.EmphasizeDirect = group.Children.Any(c => c.EmphasizeDirect);
+                if (group.NodeKind is "direct" or "thread" or "outbox-call")
+                    RefreshMessageGroupDetail(group);
+            }
+            return;
+        }
+    }
+
+    private TreeNodeViewModel GetOrCreateGroupNode(
+        TreeNodeViewModel root,
+        string stableKey,
+        string title,
+        string nodeKind,
+        string? callsign,
+        bool defaultExpanded)
+    {
+        var existing = root.Children.FirstOrDefault(c => c.StableKey == stableKey);
+        if (existing is not null)
+            return existing;
+
+        var node = new TreeNodeViewModel
+        {
+            Title = title,
+            NodeKind = nodeKind,
+            Callsign = callsign,
+            StableKey = stableKey,
+            IsExpanded = defaultExpanded
+        };
+
+        // Keep callsign/thread groups alphabetically ordered without rebuilding the whole tree.
+        var insertAt = 0;
+        while (insertAt < root.Children.Count &&
+               string.Compare(root.Children[insertAt].Title, title, StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            insertAt++;
+        }
+
+        root.Children.Insert(insertAt, node);
+        return node;
+    }
+
+    private static void RefreshMessageGroupDetail(TreeNodeViewModel parent)
+    {
+        var msgs = parent.Children
+            .Select(c => c.Payload)
+            .OfType<AprsMessage>()
+            .OrderBy(m => m.TimestampUtc);
+        parent.Detail = BuildThreadDetail(msgs);
     }
 
     private void RebuildTree()

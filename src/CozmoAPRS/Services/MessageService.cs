@@ -13,6 +13,13 @@ namespace CozmoAPRS.Services;
 /// </summary>
 public sealed class MessageService
 {
+    /// <summary>Hard cap for the Log pane (oldest dropped). Keeps overnight RAM in check.</summary>
+    public const int MaxLogLines = 500;
+
+    /// <summary>Cap stored messages / beacons (oldest dropped) so the traffic tree cannot grow without bound.</summary>
+    public const int MaxMessages = 500;
+    public const int MaxBeacons = 500;
+
     private readonly SettingsService _settings;
     private readonly IKissTncService _tnc;
     private readonly IAprsIsService _aprsIs;
@@ -29,7 +36,20 @@ public sealed class MessageService
     /// <summary>True when messages.json existed and had at least one record on startup.</summary>
     public bool LoadedFromDisk { get; private set; }
 
+    /// <summary>Raised when persistence may be needed (does not imply a full tree rebuild).</summary>
     public event EventHandler? Changed;
+
+    /// <summary>Raised after the Log collection changes (append / trim / rebuild).</summary>
+    public event EventHandler? LogUpdated;
+
+    /// <summary>Raised when a single message or beacon was added (incremental tree upsert).</summary>
+    public event EventHandler<object>? ItemAdded;
+
+    /// <summary>Raised when a single message or beacon was dropped by the cap (incremental tree remove).</summary>
+    public event EventHandler<object>? ItemRemoved;
+
+    /// <summary>Raised when the traffic set was rebuilt in bulk (delete / load) — full tree rebuild.</summary>
+    public event EventHandler? TrafficReset;
 
     /// <summary>
     /// Raised on the UI thread when any RF packet is heard/ingested (message or beacon,
@@ -77,7 +97,9 @@ public sealed class MessageService
                 Kind = kind,
                 TimestampUtc = UtcTimestamp.Now
             });
+            TrimLog();
             NotifyChanged();
+            RaiseLogUpdated();
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -100,11 +122,11 @@ public sealed class MessageService
             Beacons.Clear();
             HistoryLines.Clear();
 
-            foreach (var msg in data.Messages.OrderBy(m => m.TimestampUtc))
+            foreach (var msg in data.Messages.OrderBy(m => m.TimestampUtc).TakeLast(MaxMessages))
                 Messages.Add(msg);
-            foreach (var beacon in data.Beacons.OrderBy(b => b.TimestampUtc))
+            foreach (var beacon in data.Beacons.OrderBy(b => b.TimestampUtc).TakeLast(MaxBeacons))
                 Beacons.Add(beacon);
-            foreach (var line in data.HistoryLines)
+            foreach (var line in data.HistoryLines.TakeLast(MaxLogLines))
                 HistoryLines.Add(line);
 
             _nextMsgId = Math.Max(1, data.NextMessageId);
@@ -116,6 +138,8 @@ public sealed class MessageService
         {
             _loading = false;
         }
+
+        TrafficReset?.Invoke(this, EventArgs.Empty);
     }
 
     public void SaveToDisk()
@@ -162,10 +186,11 @@ public sealed class MessageService
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            Messages.Add(message);
+            AddMessage(message);
             AppendHistory(message);
             _settings.RememberCallsign(toCallsign);
             NotifyChanged();
+            ItemAdded?.Invoke(this, message);
         });
     }
 
@@ -196,9 +221,10 @@ public sealed class MessageService
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            Beacons.Add(beacon);
+            AddBeacon(beacon);
             AppendBeaconHistory(beacon);
             NotifyChanged();
+            ItemAdded?.Invoke(this, beacon);
         });
     }
 
@@ -221,9 +247,10 @@ public sealed class MessageService
                     pending.Acknowledged = true;
             }
 
-            Messages.Add(message);
+            AddMessage(message);
             var historyEntry = AppendHistory(message);
             NotifyChanged();
+            ItemAdded?.Invoke(this, message);
             RaiseRfPacketHeard();
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
@@ -245,9 +272,10 @@ public sealed class MessageService
     {
         void Apply()
         {
-            Beacons.Add(beacon);
+            AddBeacon(beacon);
             var historyEntry = AppendBeaconHistory(beacon);
             NotifyChanged();
+            ItemAdded?.Invoke(this, beacon);
             RaiseRfPacketHeard();
 
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
@@ -278,6 +306,7 @@ public sealed class MessageService
 
         RebuildHistoryLines();
         NotifyChanged();
+        RaiseTrafficReset();
         return true;
     }
 
@@ -294,6 +323,7 @@ public sealed class MessageService
 
         RebuildHistoryLines();
         NotifyChanged();
+        RaiseTrafficReset();
         return true;
     }
 
@@ -315,6 +345,7 @@ public sealed class MessageService
         {
             RebuildHistoryLines();
             NotifyChanged();
+            RaiseTrafficReset();
         }
         return count;
     }
@@ -328,6 +359,7 @@ public sealed class MessageService
         {
             RebuildHistoryLines();
             NotifyChanged();
+            RaiseTrafficReset();
         }
         return count;
     }
@@ -341,6 +373,7 @@ public sealed class MessageService
         {
             RebuildHistoryLines();
             NotifyChanged();
+            RaiseTrafficReset();
         }
         return count;
     }
@@ -356,6 +389,7 @@ public sealed class MessageService
         {
             RebuildHistoryLines();
             NotifyChanged();
+            RaiseTrafficReset();
         }
         return doomed.Count;
     }
@@ -378,8 +412,52 @@ public sealed class MessageService
         foreach (var beacon in Beacons)
             entries.Add(CreateBeaconHistoryEntry(beacon));
 
-        foreach (var entry in entries.OrderBy(e => e.TimestampUtc))
+        foreach (var entry in entries.OrderBy(e => e.TimestampUtc).TakeLast(MaxLogLines))
             HistoryLines.Add(entry);
+
+        RaiseLogUpdated();
+    }
+
+    private void AddMessage(AprsMessage message)
+    {
+        Messages.Add(message);
+        while (Messages.Count > MaxMessages)
+        {
+            var oldest = Messages[0];
+            Messages.RemoveAt(0);
+            if (!_loading)
+                ItemRemoved?.Invoke(this, oldest);
+        }
+    }
+
+    private void AddBeacon(AprsBeacon beacon)
+    {
+        Beacons.Add(beacon);
+        while (Beacons.Count > MaxBeacons)
+        {
+            var oldest = Beacons[0];
+            Beacons.RemoveAt(0);
+            if (!_loading)
+                ItemRemoved?.Invoke(this, oldest);
+        }
+    }
+
+    private void TrimLog()
+    {
+        while (HistoryLines.Count > MaxLogLines)
+            HistoryLines.RemoveAt(0);
+    }
+
+    private void RaiseLogUpdated()
+    {
+        if (!_loading)
+            LogUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RaiseTrafficReset()
+    {
+        if (!_loading)
+            TrafficReset?.Invoke(this, EventArgs.Empty);
     }
 
     private static bool SameMessage(AprsMessage a, AprsMessage b) =>
@@ -475,6 +553,7 @@ public sealed class MessageService
             message.WasIgated = true;
             if (historyEntry is not null && historyEntry.Kind != HistoryLineKind.OwnSent)
                 historyEntry.Kind = HistoryLineKind.Igated;
+            // Persist only — do not rebuild the traffic tree for an iGate flag flip.
             NotifyChanged();
         });
     }
@@ -537,6 +616,8 @@ public sealed class MessageService
     {
         var entry = CreateMessageHistoryEntry(message);
         HistoryLines.Add(entry);
+        TrimLog();
+        RaiseLogUpdated();
         return entry;
     }
 
@@ -544,6 +625,8 @@ public sealed class MessageService
     {
         var entry = CreateBeaconHistoryEntry(beacon);
         HistoryLines.Add(entry);
+        TrimLog();
+        RaiseLogUpdated();
         return entry;
     }
 

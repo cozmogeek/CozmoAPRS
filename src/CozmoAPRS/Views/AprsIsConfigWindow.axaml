@@ -71,14 +71,14 @@
                           IsChecked="{Binding ConnectAutomatically}"
                           Margin="0,8,0,0" />
 
-                <CheckBox Content="Log APRS-IS debug to message history"
+                <CheckBox Content="Log APRS-IS debug to Log pane"
                           IsChecked="{Binding LogDebugToHistory}"
                           Margin="0,8,0,0"
-                          ToolTip.Tip="Append connect/disconnect, # logresp, and each RF→iGate submit to history (sky-blue). Errors always appear in amber." />
+                          ToolTip.Tip="Append connect/disconnect, # logresp, and each RF→iGate submit to the Log (sky-blue). Errors always appear in amber." />
                 <TextBlock TextWrapping="Wrap"
                            Opacity="0.75"
                            FontSize="12"
-                           Text="When enabled, history shows connect/disconnect, server # logresp lines, and every RF→iGate packet submit so you can confirm packets are sent. Failures always appear (amber) even when this is off." />
+                           Text="When enabled, the Log shows connect/disconnect, server # logresp lines, and every RF→iGate packet submit. Failures always appear (amber) even when this is off. Log is capped at 500 lines." />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
