@@ -31,6 +31,9 @@ public sealed class MessageService
 
     public event EventHandler? Changed;
 
+    /// <summary>Raised on the UI thread when a new RF-heard message is ingested (for RX stoplight).</summary>
+    public event EventHandler? RfMessageReceived;
+
     public MessageService(SettingsService settings, IKissTncService tnc, IAprsIsService aprsIs)
         : this(settings, tnc, aprsIs, new MessageStoreService())
     {
@@ -202,6 +205,8 @@ public sealed class MessageService
             Messages.Add(message);
             var historyEntry = AppendHistory(message);
             NotifyChanged();
+            if (!message.IsOutgoing)
+                RfMessageReceived?.Invoke(this, EventArgs.Empty);
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))

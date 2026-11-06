@@ -50,6 +50,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _onlyShowDirectPackets;
 
+    [ObservableProperty]
+    private bool _rxLit;
+
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
     public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
@@ -61,6 +64,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly TreeNodeViewModel _beaconsRoot;
     private readonly TreeNodeViewModel _outboxRoot;
     private readonly DispatcherTimer _clockTimer;
+    private readonly DispatcherTimer _rxPulseTimer;
 
     public MainViewModel() : this(new AppServices())
     {
@@ -94,6 +98,15 @@ public partial class MainViewModel : ViewModelBase
         _clockTimer.Tick += (_, _) => StatusClock = UtcTimestamp.NowFormatted();
         _clockTimer.Start();
 
+        _rxPulseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _rxPulseTimer.Tick += (_, _) =>
+        {
+            _rxPulseTimer.Stop();
+            RxLit = false;
+        };
+        _services.Messages.RfMessageReceived += (_, _) =>
+            Dispatcher.UIThread.Post(PulseRxIndicator);
+
         // Only seed demo traffic when nothing was restored from messages.json.
         if (!_services.Messages.LoadedFromDisk &&
             _services.Messages.Messages.Count == 0 &&
@@ -108,6 +121,13 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public AppServices Services => _services;
+
+    private void PulseRxIndicator()
+    {
+        RxLit = true;
+        _rxPulseTimer.Stop();
+        _rxPulseTimer.Start();
+    }
 
     partial void OnOnlyShowDirectPacketsChanged(bool value)
     {
