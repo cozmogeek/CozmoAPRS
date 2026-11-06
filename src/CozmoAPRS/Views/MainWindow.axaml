@@ -206,12 +206,23 @@
                                                        Opacity="0.65"
                                                        FontSize="12"
                                                        VerticalAlignment="Top" />
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding Value}"
-                                                       TextWrapping="Wrap"
-                                                       FontSize="13"
-                                                       DoubleTapped="OnDetailBodyDoubleTapped"
-                                                       ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                                            <SelectableTextBlock Grid.Column="1"
+                                                                 Text="{Binding Value}"
+                                                                 TextWrapping="Wrap"
+                                                                 FontSize="13"
+                                                                 Focusable="True"
+                                                                 DoubleTapped="OnDetailBodyDoubleTapped"
+                                                                 ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                                <SelectableTextBlock.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Copy"
+                                                                  InputGesture="Ctrl+C"
+                                                                  Click="OnLogCopyClick" />
+                                                        <MenuItem Header="Copy line"
+                                                                  Click="OnLogCopyLineClick" />
+                                                    </ContextMenu>
+                                                </SelectableTextBlock.ContextMenu>
+                                            </SelectableTextBlock>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -225,22 +236,44 @@
                                 <Border Background="#222"
                                         CornerRadius="4"
                                         Padding="8">
-                                    <TextBlock Text="{Binding DetailRaw}"
-                                               TextWrapping="Wrap"
-                                               FontFamily="Consolas, Courier New, monospace"
-                                               FontSize="12"
-                                               DoubleTapped="OnDetailBodyDoubleTapped"
-                                               ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                                    <SelectableTextBlock Text="{Binding DetailRaw}"
+                                                         TextWrapping="Wrap"
+                                                         FontFamily="Consolas, Courier New, monospace"
+                                                         FontSize="12"
+                                                         Focusable="True"
+                                                         DoubleTapped="OnDetailBodyDoubleTapped"
+                                                         ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                        <SelectableTextBlock.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Copy"
+                                                          InputGesture="Ctrl+C"
+                                                          Click="OnLogCopyClick" />
+                                                <MenuItem Header="Copy line"
+                                                          Click="OnLogCopyLineClick" />
+                                            </ContextMenu>
+                                        </SelectableTextBlock.ContextMenu>
+                                    </SelectableTextBlock>
                                 </Border>
                             </StackPanel>
 
-                            <!-- Thread / folder summaries stay as plain text -->
-                            <TextBlock Text="{Binding DetailBody}"
-                                       TextWrapping="Wrap"
-                                       FontFamily="Consolas, Courier New, monospace"
-                                       IsVisible="{Binding HasPlainDetail}"
-                                       DoubleTapped="OnDetailBodyDoubleTapped"
-                                       ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
+                            <!-- Thread / folder summaries -->
+                            <SelectableTextBlock Text="{Binding DetailBody}"
+                                                 TextWrapping="Wrap"
+                                                 FontFamily="Consolas, Courier New, monospace"
+                                                 IsVisible="{Binding HasPlainDetail}"
+                                                 Focusable="True"
+                                                 DoubleTapped="OnDetailBodyDoubleTapped"
+                                                 ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                <SelectableTextBlock.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Copy"
+                                                  InputGesture="Ctrl+C"
+                                                  Click="OnLogCopyClick" />
+                                        <MenuItem Header="Copy line"
+                                                  Click="OnLogCopyLineClick" />
+                                    </ContextMenu>
+                                </SelectableTextBlock.ContextMenu>
+                            </SelectableTextBlock>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

@@ -195,6 +195,10 @@ public partial class MainWindow : Window
         if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
             return;
 
+        // Prefer not navigating away when the user is selecting text to copy.
+        if (sender is SelectableTextBlock { SelectionStart: var a, SelectionEnd: var b } && a != b)
+            return;
+
         var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
         var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
