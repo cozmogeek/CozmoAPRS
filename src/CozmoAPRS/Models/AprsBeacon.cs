@@ -17,8 +17,26 @@ public sealed class AprsBeacon
 
     public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
 
-    public string Summary =>
-        string.IsNullOrWhiteSpace(Comment)
-            ? $"{Callsign} @ {TimestampDisplay}"
-            : $"{Callsign}: {Comment} @ {TimestampDisplay}";
+    public string Summary
+    {
+        get
+        {
+            var loc = string.IsNullOrWhiteSpace(Location) ? null : Location.Trim();
+            var comment = string.IsNullOrWhiteSpace(Comment) ? null : Comment.Trim();
+
+            string? mid = null;
+            if (loc is not null && comment is not null)
+            {
+                mid = comment.Contains(loc, StringComparison.OrdinalIgnoreCase)
+                    ? comment
+                    : $"{loc} {comment}";
+            }
+            else
+                mid = loc ?? comment;
+
+            return mid is null
+                ? $"{Callsign} @ {TimestampDisplay}"
+                : $"{Callsign}: {mid} @ {TimestampDisplay}";
+        }
+    }
 }

@@ -1,10 +1,6 @@
-using System.Diagnostics;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.ViewModels;
@@ -104,50 +100,56 @@ public partial class MainWindow : Window
         if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
             return;
 
-        var point = e.GetPosition(tb);
-        var index = GetCharacterIndexAt(tb, point);
-        if (!HistoryCallsign.TryGetAt(tb.Text, index, out var callsign))
-            return;
+        var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
+        var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
-        e.Handled = true;
-        var uri = new Uri(HistoryCallsign.BuildAprsFiRawUrl(callsign));
-        var top = TopLevel.GetTopLevel(this);
-        if (top is not null)
-        {
-            await top.Launcher.LaunchUriAsync(uri);
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = uri.AbsoluteUri,
-            UseShellExecute = true
-        });
+        if (await TryOpenAprsFiFromTextAsync(tb.Text, index, context))
+            e.Handled = true;
     }
 
-    /// <summary>Map a pointer X (relative to the TextBlock) to a character index.</summary>
-    private static int GetCharacterIndexAt(TextBlock tb, Point point)
+    private async void OnDetailBodyDoubleTapped(object? sender, TappedEventArgs e)
     {
-        var text = tb.Text ?? string.Empty;
-        if (text.Length == 0)
-            return 0;
+        if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
+            return;
 
-        var x = point.X - tb.Padding.Left;
-        if (x <= 0)
-            return 0;
+        var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
+        var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
-        var typeface = new Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch);
-        using var layout = new TextLayout(text, typeface, tb.FontSize, Brushes.Transparent);
+        if (await TryOpenAprsFiFromTextAsync(tb.Text, index, context))
+            e.Handled = true;
+    }
 
-        if (layout.TextLines.Count == 0)
-            return 0;
+    private async void OnDetailTitleDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not TextBlock tb || string.IsNullOrEmpty(tb.Text))
+            return;
 
-        var hit = layout.TextLines[0].GetCharacterHitFromDistance(x);
-        var index = hit.FirstCharacterIndex;
-        if (hit.TrailingLength > 0)
-            index += hit.TrailingLength;
+        var index = UiTextHitTest.GetCharacterIndexAt(tb, e.GetPosition(tb));
+        var context = DataContext is MainViewModel vm ? vm.SelectedNode?.Callsign ?? vm.ReplyCallsign : null;
 
-        return Math.Clamp(index, 0, Math.Max(0, text.Length - 1));
+        if (await TryOpenAprsFiFromTextAsync(tb.Text, index, context))
+            e.Handled = true;
+    }
+
+    /// <summary>
+    /// GPS coords → aprs.fi map for associated callsign; bare callsign → aprs.fi raw packets.
+    /// </summary>
+    private async Task<bool> TryOpenAprsFiFromTextAsync(string text, int charIndex, string? contextCallsign)
+    {
+        if (AprsCoordinate.TryGetAt(text, charIndex, out _) &&
+            AprsCoordinate.TryResolveCallsign(text, contextCallsign, out var mapCall))
+        {
+            await AprsFiBrowser.OpenAsync(this, HistoryCallsign.BuildAprsFiMapUrl(mapCall));
+            return true;
+        }
+
+        if (HistoryCallsign.TryGetAt(text, charIndex, out var rawCall))
+        {
+            await AprsFiBrowser.OpenAsync(this, HistoryCallsign.BuildAprsFiRawUrl(rawCall));
+            return true;
+        }
+
+        return false;
     }
 
     private void OnTreeKeyDown(object? sender, KeyEventArgs e)

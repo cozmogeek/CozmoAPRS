@@ -120,12 +120,14 @@ public static class AprsCodec
     public static AprsBeacon ToBeacon(Ax25Frame frame, AprsInfo info)
     {
         var path = frame.PathDisplay;
+        var raw = info.PositionOrComment ?? info.RawText;
+        AprsCoordinate.TryExtractUncompressed(raw, out var location);
         return new AprsBeacon
         {
             Callsign = frame.Source.Display,
-            Comment = info.PositionOrComment ?? info.RawText,
+            Comment = raw,
             Path = path,
-            Location = null,
+            Location = string.IsNullOrEmpty(location) ? null : location,
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
             HeardDirect = IsDirectPath(path, frame.Digipeaters.Count)

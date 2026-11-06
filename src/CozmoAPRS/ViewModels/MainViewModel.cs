@@ -125,7 +125,7 @@ public partial class MainViewModel : ViewModelBase
         else if (value?.Payload is AprsBeacon beacon)
         {
             DetailTitle = $"{beacon.Callsign}  ({beacon.TimestampDisplay})";
-            DetailBody = beacon.Summary + (string.IsNullOrWhiteSpace(beacon.Path) ? "" : $"\nPath: {beacon.Path}");
+            DetailBody = BuildBeaconDetail(beacon);
             CanReply = true;
             ReplyCallsign = beacon.Callsign;
         }
@@ -550,6 +550,23 @@ public partial class MainViewModel : ViewModelBase
         return sb.ToString().TrimEnd();
     }
 
+    private static string BuildBeaconDetail(AprsBeacon beacon)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(beacon.Summary);
+        if (!string.IsNullOrWhiteSpace(beacon.Location) &&
+            (beacon.Comment is null ||
+             !beacon.Comment.Contains(beacon.Location, StringComparison.OrdinalIgnoreCase)))
+        {
+            sb.AppendLine($"Location: {beacon.Location}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(beacon.Path))
+            sb.AppendLine($"Path: {beacon.Path}");
+
+        return sb.ToString().TrimEnd();
+    }
+
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..(max - 1)] + "…";
 
@@ -602,6 +619,7 @@ public partial class MainViewModel : ViewModelBase
         {
             Callsign = "RS0ISS",
             Comment = "ARISS",
+            Location = "4903.50N/07201.75W-",
             Path = "ARISS,SGATE",
             IsOutgoing = false,
             HeardDirect = false,

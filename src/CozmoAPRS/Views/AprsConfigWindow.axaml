@@ -29,7 +29,10 @@
                 <TextBox Text="{Binding Callsign}" PlaceholderText="e.g. N0CALL" />
 
                 <TextBlock Text="Location (APRS coordinates)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox Text="{Binding Location}" PlaceholderText="4903.50N/07201.75W" />
+                <TextBox Text="{Binding Location}"
+                         PlaceholderText="4903.50N/07201.75W"
+                         DoubleTapped="OnLocationDoubleTapped"
+                         ToolTip.Tip="Double-click coordinates to open aprs.fi map for your callsign" />
 
                 <TextBlock Text="Path" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBlock Text="Select a saved path or type a new one, then Add. Delete removes the selected saved path."

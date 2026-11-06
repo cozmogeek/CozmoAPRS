@@ -22,6 +22,10 @@ public static partial class HistoryCallsign
     public static string BuildAprsFiRawUrl(string callsign) =>
         $"https://aprs.fi/?c=raw&call={Uri.EscapeDataString(NormalizeForUrl(callsign))}";
 
+    /// <summary>Build the aprs.fi map URL focused on a callsign (GPS / station view).</summary>
+    public static string BuildAprsFiMapUrl(string callsign) =>
+        $"https://aprs.fi/#!call={Uri.EscapeDataString(NormalizeForUrl(callsign))}";
+
     public static string NormalizeForUrl(string callsign)
     {
         callsign = callsign.Trim().TrimEnd('*').ToUpperInvariant();

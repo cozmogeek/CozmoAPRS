@@ -145,17 +145,22 @@
                                Text="{Binding DetailTitle}"
                                FontSize="16"
                                FontWeight="SemiBold"
-                               Margin="0,0,0,8" />
+                               Margin="0,0,0,8"
+                               DoubleTapped="OnDetailTitleDoubleTapped"
+                               ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
                     <TextBlock DockPanel.Dock="Top"
-                               Text="Double-click a callsign in the tree to compose a message."
+                               Text="Tree: double-click callsign to compose. Detail/history: callsign → aprs.fi raw; GPS coords → aprs.fi map."
                                Classes="muted"
                                Margin="0,0,0,8"
-                               FontSize="12" />
+                               FontSize="12"
+                               TextWrapping="Wrap" />
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
                         <TextBlock Text="{Binding DetailBody}"
                                    TextWrapping="Wrap"
-                                   FontFamily="Consolas, Courier New, monospace" />
+                                   FontFamily="Consolas, Courier New, monospace"
+                                   DoubleTapped="OnDetailBodyDoubleTapped"
+                                   ToolTip.Tip="Double-click GPS coordinates for aprs.fi map, or a callsign for raw packets" />
                     </ScrollViewer>
                 </DockPanel>
 
@@ -169,7 +174,7 @@
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                 <TextBlock Text="Message history (UTC)"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="Double-click a callsign to open aprs.fi raw packets."
+                                <TextBlock Text="Double-click callsign → raw packets; GPS coords → map."
                                            Classes="muted"
                                            FontSize="11"
                                            Margin="0,2,0,0" />
@@ -193,7 +198,7 @@
                                                    FontFamily="Consolas, Courier New, monospace"
                                                    TextWrapping="NoWrap"
                                                    DoubleTapped="OnHistoryLineDoubleTapped"
-                                                   ToolTip.Tip="Double-click a callsign to open aprs.fi" />
+                                                   ToolTip.Tip="Double-click callsign (raw) or GPS coords (map) on aprs.fi" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
