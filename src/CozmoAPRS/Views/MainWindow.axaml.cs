@@ -74,6 +74,20 @@ public partial class MainWindow : Window
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
     }
 
+    private void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete && e.Key != Key.Back)
+            return;
+
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        if (vm.DeleteSelectedCommand.CanExecute(null))
+            vm.DeleteSelectedCommand.Execute(null);
+
+        e.Handled = true;
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         PersistTreeWidth();

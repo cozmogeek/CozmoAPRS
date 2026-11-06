@@ -110,7 +110,11 @@
                     <TreeView ItemsSource="{Binding RootNodes}"
                               SelectedItem="{Binding SelectedNode}"
                               Margin="4"
-                              DoubleTapped="OnTreeDoubleTapped">
+                              DoubleTapped="OnTreeDoubleTapped"
+                              KeyDown="OnTreeKeyDown">
+                        <TreeView.KeyBindings>
+                            <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}" />
+                        </TreeView.KeyBindings>
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource="{Binding Children}">
                                 <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" />

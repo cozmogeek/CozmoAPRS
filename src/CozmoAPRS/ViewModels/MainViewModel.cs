@@ -186,6 +186,50 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Delete the selected tree entry. Callsign / thread nodes remove all child messages or beacons.
+    /// Root section headers (Direct Inbox / Messages / Beacons / Outbox) are not deletable.
+    /// </summary>
+    [RelayCommand]
+    private void DeleteSelected()
+    {
+        var node = SelectedNode;
+        if (node is null || node.NodeKind == "group")
+            return;
+
+        var deleted = false;
+        switch (node.NodeKind)
+        {
+            case "message" when node.Payload is AprsMessage msg:
+                deleted = _services.Messages.DeleteMessage(msg);
+                break;
+            case "beacon" when node.Payload is AprsBeacon beacon:
+                deleted = _services.Messages.DeleteBeacon(beacon);
+                break;
+            case "direct" when !string.IsNullOrWhiteSpace(node.Callsign):
+                deleted = _services.Messages.DeleteDirectConversation(node.Callsign!) > 0;
+                break;
+            case "thread":
+                deleted = _services.Messages.DeleteThread(node.Title) > 0;
+                break;
+            case "outbox-call" when !string.IsNullOrWhiteSpace(node.Callsign):
+                deleted = _services.Messages.DeleteOutboxForCallsign(node.Callsign!) > 0;
+                break;
+            case "beacon-call" when !string.IsNullOrWhiteSpace(node.Callsign):
+                deleted = _services.Messages.DeleteBeaconsForCallsign(node.Callsign!) > 0;
+                break;
+        }
+
+        if (!deleted)
+            return;
+
+        SelectedNode = null;
+        DetailTitle = "Select a conversation, message, or beacon";
+        DetailBody = string.Empty;
+        CanReply = false;
+        ReplyCallsign = null;
+    }
+
     [RelayCommand]
     private async Task OpenSendMessageAsync(Window? owner)
     {

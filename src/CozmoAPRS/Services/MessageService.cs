@@ -208,6 +208,146 @@ public sealed class MessageService
             _ = IgateRfHeardAsync(tnc2Packet);
     }
 
+    public bool DeleteMessage(AprsMessage message)
+    {
+        var removed = Messages.Remove(message);
+        if (!removed)
+        {
+            // Reference may differ after rebuild; match by identity fields.
+            var match = Messages.FirstOrDefault(m => SameMessage(m, message));
+            if (match is null)
+                return false;
+            Messages.Remove(match);
+        }
+
+        RebuildHistoryLines();
+        NotifyChanged();
+        return true;
+    }
+
+    public bool DeleteBeacon(AprsBeacon beacon)
+    {
+        var removed = Beacons.Remove(beacon);
+        if (!removed)
+        {
+            var match = Beacons.FirstOrDefault(b => SameBeacon(b, beacon));
+            if (match is null)
+                return false;
+            Beacons.Remove(match);
+        }
+
+        RebuildHistoryLines();
+        NotifyChanged();
+        return true;
+    }
+
+    /// <summary>Delete all messages in a Direct Inbox conversation with the other callsign.</summary>
+    public int DeleteDirectConversation(string otherCallsign)
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        otherCallsign = otherCallsign.Trim().ToUpperInvariant();
+        var count = RemoveMessages(m =>
+        {
+            if (string.IsNullOrEmpty(myCall))
+                return CallsignsMatch(m.FromCallsign, otherCallsign) || CallsignsMatch(m.ToCallsign, otherCallsign);
+
+            var toMe = CallsignsMatch(m.ToCallsign, myCall) && CallsignsMatch(m.FromCallsign, otherCallsign);
+            var fromMe = m.IsOutgoing && CallsignsMatch(m.FromCallsign, myCall) && CallsignsMatch(m.ToCallsign, otherCallsign);
+            return toMe || fromMe;
+        });
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+        }
+        return count;
+    }
+
+    /// <summary>Delete all overheard messages for a thread key ("CALLA & CALLB").</summary>
+    public int DeleteThread(string threadKey)
+    {
+        var count = RemoveMessages(m =>
+            string.Equals(AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign), threadKey, StringComparison.OrdinalIgnoreCase));
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+        }
+        return count;
+    }
+
+    /// <summary>Delete all outgoing messages addressed to a callsign (Outbox node).</summary>
+    public int DeleteOutboxForCallsign(string toCallsign)
+    {
+        toCallsign = toCallsign.Trim().ToUpperInvariant();
+        var count = RemoveMessages(m => m.IsOutgoing && CallsignsMatch(m.ToCallsign, toCallsign));
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+        }
+        return count;
+    }
+
+    /// <summary>Delete all beacons from a callsign node.</summary>
+    public int DeleteBeaconsForCallsign(string callsign)
+    {
+        callsign = callsign.Trim().ToUpperInvariant();
+        var doomed = Beacons.Where(b => CallsignsMatch(b.Callsign, callsign)).ToList();
+        foreach (var b in doomed)
+            Beacons.Remove(b);
+        if (doomed.Count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+        }
+        return doomed.Count;
+    }
+
+    private int RemoveMessages(Func<AprsMessage, bool> predicate)
+    {
+        var doomed = Messages.Where(predicate).ToList();
+        foreach (var m in doomed)
+            Messages.Remove(m);
+        return doomed.Count;
+    }
+
+    private void RebuildHistoryLines()
+    {
+        HistoryLines.Clear();
+        var entries = new List<(DateTimeOffset Ts, string Line)>();
+        foreach (var message in Messages)
+        {
+            var dir = message.IsOutgoing ? "TX" : "RX";
+            entries.Add((message.TimestampUtc,
+                $"{message.TimestampDisplay}  {dir}  {message.FromCallsign} > {message.ToCallsign}: {message.Body}"));
+        }
+
+        foreach (var beacon in Beacons)
+        {
+            entries.Add((beacon.TimestampUtc,
+                $"{beacon.TimestampDisplay}  BEACON  {beacon.Summary}"));
+        }
+
+        foreach (var line in entries.OrderBy(e => e.Ts).Select(e => e.Line))
+            HistoryLines.Add(line);
+    }
+
+    private static bool SameMessage(AprsMessage a, AprsMessage b) =>
+        a.TimestampUtc == b.TimestampUtc &&
+        string.Equals(a.FromCallsign, b.FromCallsign, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.ToCallsign, b.ToCallsign, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Body, b.Body, StringComparison.Ordinal) &&
+        string.Equals(a.MessageId, b.MessageId, StringComparison.OrdinalIgnoreCase) &&
+        a.IsOutgoing == b.IsOutgoing;
+
+    private static bool SameBeacon(AprsBeacon a, AprsBeacon b) =>
+        a.TimestampUtc == b.TimestampUtc &&
+        string.Equals(a.Callsign, b.Callsign, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Comment, b.Comment, StringComparison.Ordinal) &&
+        string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) &&
+        a.IsOutgoing == b.IsOutgoing;
+
     private void OnTncFrameReceived(object? sender, byte[] kissPayload)
     {
         if (!Ax25Codec.TryDecode(kissPayload, out var frame) || frame is null)
