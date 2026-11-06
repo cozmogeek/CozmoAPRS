@@ -28,5 +28,8 @@ public partial class TreeNodeViewModel : ViewModelBase
     public string? Callsign { get; init; }
     public object? Payload { get; init; }
 
+    /// <summary>Stable identity for expand/selection restore across tree rebuilds.</summary>
+    public string StableKey { get; init; } = string.Empty;
+
     public ObservableCollection<TreeNodeViewModel> Children { get; } = [];
 }

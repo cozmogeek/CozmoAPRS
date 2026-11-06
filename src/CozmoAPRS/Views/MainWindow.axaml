@@ -112,6 +112,12 @@
                               Margin="4"
                               DoubleTapped="OnTreeDoubleTapped"
                               KeyDown="OnTreeKeyDown">
+                        <TreeView.Styles>
+                            <!-- Keep VM IsExpanded in sync so rebuild can restore open nodes -->
+                            <Style Selector="TreeViewItem" x:DataType="vm:TreeNodeViewModel">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.Styles>
                         <TreeView.KeyBindings>
                             <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}" />
                         </TreeView.KeyBindings>

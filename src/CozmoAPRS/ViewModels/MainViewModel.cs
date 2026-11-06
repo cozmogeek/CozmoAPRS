@@ -63,10 +63,10 @@ public partial class MainViewModel : ViewModelBase
     {
         _services = services;
 
-        _directInbox = new TreeNodeViewModel { Title = "Direct Inbox", NodeKind = "group", IsExpanded = true };
-        _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true };
-        _beaconsRoot = new TreeNodeViewModel { Title = "Beacons", NodeKind = "group", IsExpanded = true };
-        _outboxRoot = new TreeNodeViewModel { Title = "Outbox", NodeKind = "group", IsExpanded = true };
+        _directInbox = new TreeNodeViewModel { Title = "Direct Inbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Direct Inbox" };
+        _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true, StableKey = "group|Messages" };
+        _beaconsRoot = new TreeNodeViewModel { Title = "Beacons", NodeKind = "group", IsExpanded = true, StableKey = "group|Beacons" };
+        _outboxRoot = new TreeNodeViewModel { Title = "Outbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Outbox" };
 
         RootNodes.Add(_directInbox);
         RootNodes.Add(_messagesRoot);
@@ -318,12 +318,21 @@ public partial class MainViewModel : ViewModelBase
 
     private void RebuildTree()
     {
+        var expansion = CaptureExpansionState(RootNodes);
+        var selectedKey = SelectedNode?.StableKey;
+
         var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
 
         _directInbox.Children.Clear();
         _messagesRoot.Children.Clear();
         _beaconsRoot.Children.Clear();
         _outboxRoot.Children.Clear();
+
+        // Keep section roots expanded/collapsed as the user left them.
+        _directInbox.IsExpanded = expansion.GetValueOrDefault(_directInbox.StableKey, true);
+        _messagesRoot.IsExpanded = expansion.GetValueOrDefault(_messagesRoot.StableKey, true);
+        _beaconsRoot.IsExpanded = expansion.GetValueOrDefault(_beaconsRoot.StableKey, true);
+        _outboxRoot.IsExpanded = expansion.GetValueOrDefault(_outboxRoot.StableKey, true);
 
         var direct = _services.Messages.Messages
             .Where(m => !string.IsNullOrEmpty(myCall) &&
@@ -340,24 +349,29 @@ public partial class MainViewModel : ViewModelBase
         foreach (var group in direct)
         {
             var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            var key = $"direct|{group.Key}";
             var node = new TreeNodeViewModel
             {
                 Title = group.Key,
                 NodeKind = "direct",
                 Callsign = group.Key,
-                IsExpanded = true,
+                StableKey = key,
+                IsExpanded = expansion.GetValueOrDefault(key, true),
                 Detail = BuildThreadDetail(ordered),
                 EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
             };
             foreach (var msg in ordered)
             {
+                var msgKey = MessageKey(msg);
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{msg.TimestampDisplay}  {(msg.IsOutgoing ? "You" : msg.FromCallsign)}: {Truncate(msg.Body, 40)}",
                     NodeKind = "message",
                     Callsign = group.Key,
+                    StableKey = msgKey,
                     Payload = msg,
-                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect
+                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect,
+                    IsExpanded = expansion.GetValueOrDefault(msgKey, false)
                 });
             }
             _directInbox.Children.Add(node);
@@ -373,22 +387,27 @@ public partial class MainViewModel : ViewModelBase
         foreach (var group in overheard)
         {
             var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            var key = $"thread|{group.Key}";
             var node = new TreeNodeViewModel
             {
                 Title = group.Key,
                 NodeKind = "thread",
-                IsExpanded = false,
+                StableKey = key,
+                IsExpanded = expansion.GetValueOrDefault(key, false),
                 Detail = BuildThreadDetail(ordered),
                 EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
             };
             foreach (var msg in ordered)
             {
+                var msgKey = MessageKey(msg);
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{msg.TimestampDisplay}  {msg.FromCallsign} → {msg.ToCallsign}: {Truncate(msg.Body, 40)}",
                     NodeKind = "message",
+                    StableKey = msgKey,
                     Payload = msg,
-                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect
+                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect,
+                    IsExpanded = expansion.GetValueOrDefault(msgKey, false)
                 });
             }
             _messagesRoot.Children.Add(node);
@@ -399,23 +418,28 @@ public partial class MainViewModel : ViewModelBase
                      .OrderBy(g => g.Key))
         {
             var ordered = beaconGroup.OrderBy(b => b.TimestampUtc).ToList();
+            var key = $"beacon-call|{beaconGroup.Key}";
             var node = new TreeNodeViewModel
             {
                 Title = beaconGroup.Key,
                 NodeKind = "beacon-call",
                 Callsign = beaconGroup.Key,
-                IsExpanded = false,
+                StableKey = key,
+                IsExpanded = expansion.GetValueOrDefault(key, false),
                 EmphasizeDirect = ordered.Any(b => !b.IsOutgoing && b.HeardDirect)
             };
             foreach (var beacon in ordered)
             {
+                var beaconKey = BeaconKey(beacon);
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{beacon.TimestampDisplay}  {Truncate(beacon.Comment ?? "", 48)}",
                     NodeKind = "beacon",
                     Callsign = beacon.Callsign,
+                    StableKey = beaconKey,
                     Payload = beacon,
-                    EmphasizeDirect = !beacon.IsOutgoing && beacon.HeardDirect
+                    EmphasizeDirect = !beacon.IsOutgoing && beacon.HeardDirect,
+                    IsExpanded = expansion.GetValueOrDefault(beaconKey, false)
                 });
             }
             _beaconsRoot.Children.Add(node);
@@ -428,29 +452,85 @@ public partial class MainViewModel : ViewModelBase
 
         foreach (var group in outbox)
         {
+            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            var key = $"outbox-call|{group.Key}";
             var node = new TreeNodeViewModel
             {
                 Title = group.Key,
                 NodeKind = "outbox-call",
                 Callsign = group.Key,
-                IsExpanded = false,
-                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+                StableKey = key,
+                IsExpanded = expansion.GetValueOrDefault(key, false),
+                Detail = BuildThreadDetail(ordered)
             };
-            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            foreach (var msg in ordered)
             {
+                var msgKey = MessageKey(msg);
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{msg.TimestampDisplay}  {Truncate(msg.Body, 48)}",
                     NodeKind = "message",
                     Callsign = group.Key,
-                    Payload = msg
+                    StableKey = msgKey,
+                    Payload = msg,
+                    IsExpanded = expansion.GetValueOrDefault(msgKey, false)
                 });
             }
             _outboxRoot.Children.Add(node);
         }
 
+        SelectedNode = string.IsNullOrEmpty(selectedKey)
+            ? null
+            : FindNodeByKey(RootNodes, selectedKey);
+
         RefreshHistoryText();
     }
+
+    private static Dictionary<string, bool> CaptureExpansionState(IEnumerable<TreeNodeViewModel> roots)
+    {
+        var map = new Dictionary<string, bool>(StringComparer.Ordinal);
+        void Walk(TreeNodeViewModel node)
+        {
+            if (!string.IsNullOrEmpty(node.StableKey))
+                map[node.StableKey] = node.IsExpanded;
+            foreach (var child in node.Children)
+                Walk(child);
+        }
+
+        foreach (var root in roots)
+            Walk(root);
+        return map;
+    }
+
+    private static TreeNodeViewModel? FindNodeByKey(IEnumerable<TreeNodeViewModel> roots, string key)
+    {
+        foreach (var root in roots)
+        {
+            var found = FindNodeByKey(root, key);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private static TreeNodeViewModel? FindNodeByKey(TreeNodeViewModel node, string key)
+    {
+        if (string.Equals(node.StableKey, key, StringComparison.Ordinal))
+            return node;
+        foreach (var child in node.Children)
+        {
+            var found = FindNodeByKey(child, key);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private static string MessageKey(AprsMessage msg) =>
+        $"message|{msg.TimestampUtc:o}|{msg.FromCallsign}|{msg.ToCallsign}|{msg.MessageId}|{msg.IsOutgoing}|{msg.Body}";
+
+    private static string BeaconKey(AprsBeacon beacon) =>
+        $"beacon|{beacon.TimestampUtc:o}|{beacon.Callsign}|{beacon.Comment}|{beacon.IsOutgoing}";
 
     private static string BuildThreadDetail(IEnumerable<AprsMessage> messages)
     {
