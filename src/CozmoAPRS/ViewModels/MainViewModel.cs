@@ -345,6 +345,7 @@ public partial class MainViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            ClearStructuredDetail();
             DetailTitle = "Beacon failed";
             DetailBody = ex.Message;
         }
