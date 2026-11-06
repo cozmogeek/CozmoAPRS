@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace CozmoAPRS.Protocol;
 
 public enum AprsIsLogRespKind
@@ -9,7 +11,7 @@ public enum AprsIsLogRespKind
 }
 
 /// <summary>Parse APRS-IS '#' control lines (especially # logresp).</summary>
-public static class AprsIsServerLine
+public static partial class AprsIsServerLine
 {
     public static AprsIsLogRespKind ClassifyLogResp(string line)
     {
@@ -27,6 +29,24 @@ public static class AprsIsServerLine
         return AprsIsLogRespKind.Other;
     }
 
+    /// <summary>
+    /// Extract the APRS-IS site id from a logresp line, e.g.
+    /// <c># logresp N0CALL verified, server T2RDU</c> → <c>T2RDU</c>.
+    /// </summary>
+    public static bool TryParseLogRespServer(string? line, out string serverName)
+    {
+        serverName = string.Empty;
+        if (string.IsNullOrWhiteSpace(line) || ClassifyLogResp(line) == AprsIsLogRespKind.None)
+            return false;
+
+        var match = LogRespServerPattern().Match(line);
+        if (!match.Success)
+            return false;
+
+        serverName = match.Groups[1].Value.Trim();
+        return serverName.Length > 0;
+    }
+
     public static bool LooksLikeServerError(string line)
     {
         if (string.IsNullOrWhiteSpace(line) || line[0] != '#')
@@ -42,4 +62,8 @@ public static class AprsIsServerLine
                lower.Contains("reject", StringComparison.Ordinal) ||
                lower.Contains("fail", StringComparison.Ordinal);
     }
+
+    // "# logresp CALL verified, server T2RDU" / "… unverified, server T2TEST"
+    [GeneratedRegex(@"\bserver\s+([A-Za-z0-9._-]+)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LogRespServerPattern();
 }

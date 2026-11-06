@@ -44,7 +44,17 @@ public sealed class AprsIsService : IAprsIsService
     public string? ConnectedServer
     {
         get { lock (_gate) return _connectedServer; }
-        private set { lock (_gate) _connectedServer = value; }
+        private set
+        {
+            lock (_gate)
+            {
+                if (string.Equals(_connectedServer, value, StringComparison.Ordinal))
+                    return;
+                _connectedServer = value;
+            }
+            // Refresh status text when logresp replaces DNS host with site id (e.g. T2RDU).
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public string StatusText => State switch
@@ -283,6 +293,8 @@ public sealed class AprsIsService : IAprsIsService
             case AprsIsLogRespKind.Verified:
                 _loginRejected = false;
                 _lastIgateSkipError = null;
+                if (AprsIsServerLine.TryParseLogRespServer(line, out var site))
+                    ConnectedServer = site;
                 RaiseDebug($"APRS-IS: # logresp — {line}");
                 return;
             case AprsIsLogRespKind.Other:
