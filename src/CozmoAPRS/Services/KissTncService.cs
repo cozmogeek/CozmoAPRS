@@ -40,7 +40,9 @@ public sealed class KissTncService : IKissTncService
     public string StatusText => State switch
     {
         ConnectionState.Connected => $"TNC Connected to {_endpoint}",
-        ConnectionState.Connecting => $"TNC Connecting to {_endpoint}…",
+        ConnectionState.Connecting => string.IsNullOrWhiteSpace(_endpoint) || _endpoint == "TNC"
+            ? "TNC Connecting…"
+            : $"TNC Connecting to {_endpoint}…",
         _ => "TNC Disconnected"
     };
 
@@ -73,15 +75,15 @@ public sealed class KissTncService : IKissTncService
         if (!IsEnabled)
             return;
 
-        await DisconnectAsync().ConfigureAwait(false);
-
         var tnc = _settings.Current.Tnc;
         IKissTransport transport = tnc.Mode == TncMode.SerialKiss
             ? new SerialKissTransport(CloneTnc(tnc))
             : new TcpKissTransport(CloneTnc(tnc));
 
         _endpoint = transport.EndpointDescription;
+        // Show yellow Connecting immediately — do not bounce through Disconnected first.
         State = ConnectionState.Connecting;
+        await TeardownSessionAsync().ConfigureAwait(false);
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _runCts = cts;
@@ -108,6 +110,13 @@ public sealed class KissTncService : IKissTncService
 
     public async Task DisconnectAsync()
     {
+        await TeardownSessionAsync().ConfigureAwait(false);
+        State = ConnectionState.Disconnected;
+    }
+
+    /// <summary>Cancel I/O and dispose transport without changing <see cref="State"/>.</summary>
+    private async Task TeardownSessionAsync()
+    {
         var cts = _runCts;
         _runCts = null;
         if (cts is not null)
@@ -117,7 +126,6 @@ public sealed class KissTncService : IKissTncService
         }
 
         await CleanupAsync().ConfigureAwait(false);
-        State = ConnectionState.Disconnected;
     }
 
     public async Task SendFrameAsync(ReadOnlyMemory<byte> ax25Frame, CancellationToken cancellationToken = default)

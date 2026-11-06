@@ -63,6 +63,11 @@ public partial class MainViewModel : ViewModelBase
     private Avalonia.Media.IBrush _aprsIsBrush =
         new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
 
+    /// <summary>Brush for the TNC stoplight (yellow Connecting, green Connected).</summary>
+    [ObservableProperty]
+    private Avalonia.Media.IBrush _tncBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
+
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
     public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
@@ -77,6 +82,12 @@ public partial class MainViewModel : ViewModelBase
         new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
     private static readonly Avalonia.Media.IBrush AprsIsActivityBrush =
         new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#A3E635")); // yellowish-green
+    private static readonly Avalonia.Media.IBrush TncConnectedBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#22C55E"));
+    private static readonly Avalonia.Media.IBrush TncConnectingBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EAB308")); // yellow
+    private static readonly Avalonia.Media.IBrush TncDisconnectedBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#EF4444"));
 
     private readonly TreeNodeViewModel _directInbox;
     private readonly TreeNodeViewModel _messagesRoot;
@@ -185,6 +196,13 @@ public partial class MainViewModel : ViewModelBase
         ConnectionState.Connected => AprsIsConnectedBrush,
         ConnectionState.Connecting => AprsIsConnectingBrush,
         _ => AprsIsDisconnectedBrush
+    };
+
+    private static Avalonia.Media.IBrush BrushForTncState(ConnectionState state) => state switch
+    {
+        ConnectionState.Connected => TncConnectedBrush,
+        ConnectionState.Connecting => TncConnectingBrush,
+        _ => TncDisconnectedBrush
     };
 
     partial void OnOnlyShowDirectPacketsChanged(bool value)
@@ -431,6 +449,7 @@ public partial class MainViewModel : ViewModelBase
                 AprsIsBrush = BrushForAprsIsState(AprsIsState);
             TncState = _services.Tnc.State;
             TncStatusText = _services.Tnc.StatusText;
+            TncBrush = BrushForTncState(TncState);
         });
     }
 

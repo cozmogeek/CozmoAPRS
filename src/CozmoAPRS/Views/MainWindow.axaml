@@ -65,7 +65,8 @@
                             ToolTip.Tip="Click to connect/disconnect TNC">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse Width="12" Height="12"
-                                     Fill="{Binding TncState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                                     Fill="{Binding TncBrush}"
+                                     ToolTip.Tip="Yellow while Connecting; green when Connected" />
                             <TextBlock Text="{Binding TncStatusText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
