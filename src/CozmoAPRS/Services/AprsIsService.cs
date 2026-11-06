@@ -63,6 +63,7 @@ public sealed class AprsIsService : IAprsIsService
 
     public event EventHandler? StateChanged;
     public event EventHandler<string>? ServerError;
+    public event EventHandler<string>? DebugLog;
 
     public AprsIsService(SettingsService settings)
     {
@@ -126,6 +127,7 @@ public sealed class AprsIsService : IAprsIsService
 
             ConnectedServer = cfg.SelectedServer;
             State = ConnectionState.Connected;
+            RaiseDebug($"APRS-IS: connected to {cfg.SelectedServer}:{cfg.ServerPort} as {callsign}");
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
         }
         catch (Exception ex)
@@ -139,6 +141,10 @@ public sealed class AprsIsService : IAprsIsService
 
     public async Task DisconnectAsync()
     {
+        // Only log when tearing down a live session (not the pre-connect cleanup).
+        var wasConnected = State == ConnectionState.Connected || _client is not null;
+        var server = ConnectedServer;
+
         var cts = _runCts;
         _runCts = null;
         if (cts is not null)
@@ -150,6 +156,10 @@ public sealed class AprsIsService : IAprsIsService
         await CleanupAsync().ConfigureAwait(false);
         ConnectedServer = null;
         State = ConnectionState.Disconnected;
+        if (wasConnected)
+            RaiseDebug(server is null
+                ? "APRS-IS: disconnected"
+                : $"APRS-IS: disconnected from {server}");
     }
 
     public async Task<bool> IgateRfHeardPacketAsync(string aprsPacket, CancellationToken cancellationToken = default)
@@ -182,6 +192,7 @@ public sealed class AprsIsService : IAprsIsService
             await _stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
             await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             _lastIgateSkipError = null;
+            RaiseDebug($"APRS-IS: iGate submit — {TruncateForLog(aprsPacket)}");
             return true;
         }
         catch (Exception ex)
@@ -236,16 +247,20 @@ public sealed class AprsIsService : IAprsIsService
         }
         catch (OperationCanceledException)
         {
-            return;
+            return; // intentional DisconnectAsync — debug line emitted there
         }
         catch (Exception ex)
         {
             RaiseError($"APRS-IS: read error — {ex.Message}");
         }
 
+        var server = ConnectedServer;
         await CleanupAsync().ConfigureAwait(false);
         ConnectedServer = null;
         State = ConnectionState.Disconnected;
+        RaiseDebug(server is null
+            ? "APRS-IS: disconnected (connection ended)"
+            : $"APRS-IS: disconnected from {server} (connection ended)");
     }
 
     private void HandleServerLine(string line)
@@ -268,6 +283,7 @@ public sealed class AprsIsService : IAprsIsService
             case AprsIsLogRespKind.Verified:
                 _loginRejected = false;
                 _lastIgateSkipError = null;
+                RaiseDebug($"APRS-IS: # logresp — {line}");
                 return;
             case AprsIsLogRespKind.Other:
                 RaiseError($"APRS-IS: login response — {line}");
@@ -276,6 +292,8 @@ public sealed class AprsIsService : IAprsIsService
 
         if (AprsIsServerLine.LooksLikeServerError(line))
             RaiseError($"APRS-IS: {line}");
+        else
+            RaiseDebug($"APRS-IS: {line}");
     }
 
     private void RaiseIgateSkipOnce(string message)
@@ -288,6 +306,19 @@ public sealed class AprsIsService : IAprsIsService
 
     private void RaiseError(string message) =>
         ServerError?.Invoke(this, message);
+
+    private void RaiseDebug(string message)
+    {
+        if (!_settings.Current.AprsIs.LogDebugToHistory)
+            return;
+        DebugLog?.Invoke(this, message);
+    }
+
+    private static string TruncateForLog(string packet)
+    {
+        var line = packet.TrimEnd('\r', '\n');
+        return line.Length <= 120 ? line : line[..117] + "…";
+    }
 
     private async Task CleanupAsync()
     {

@@ -15,7 +15,10 @@ public enum HistoryLineKind
     Igated = 2,
 
     /// <summary>APRS-IS login / server / iGate write failure (shown in history).</summary>
-    AprsIsError = 3
+    AprsIsError = 3,
+
+    /// <summary>APRS-IS debug (connect/disconnect / # logresp / iGate submit) when logging is enabled.</summary>
+    AprsIsDebug = 4
 }
 
 /// <summary>One row in the message-history pane (UTC+Z text + display kind).</summary>

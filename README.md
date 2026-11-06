@@ -12,7 +12,7 @@ Built with **.NET 10** and **Avalonia UI** (dark theme by default). Targets **Wi
 - Unified KISS TNC service: TCP and serial transports, keepalive / broken-link detection, auto-reconnect
 - AX.25 UI frame encode/decode + APRS message/position info fields over KISS
 - APRS-IS / TNC connection stoplights, plus an RX stoplight (grey idle; green ~0.5s on any RF packet heard from the TNC)
-- Message history colors: own TX (red), successful RF→iGate write (green), APRS-IS errors (amber) — login reject / `# logresp` / connect / iGate write failures
+- Message history colors: own TX (red), successful RF→iGate write (green), APRS-IS errors (amber), optional APRS-IS debug (sky) — connect/disconnect / `# logresp` / iGate submits when enabled in APRS-IS Config
 - Double-click a callsign in message history/detail to open `https://aprs.fi/?c=raw&call=…` in the default browser
 - Double-click GPS coordinates (history, detail, beacon text, APRS Config location) to open `https://aprs.fi/#!call=…` for the associated station
 - UTC timestamps with trailing `Z`
@@ -73,7 +73,7 @@ App data lives under the OS app-data folder:
 
 | File | Purpose |
 |------|---------|
-| `settings.json` | APRS / TNC / APRS-IS config, paths, callsign, recent callsigns, tree pane width, “Only show direct packets” |
+| `settings.json` | APRS / TNC / APRS-IS config (incl. debug-to-history), paths, callsign, recent callsigns, tree pane width, “Only show direct packets” |
 | `messages.json` | Direct Inbox / Messages / Beacons / Outbox source data + message history (UTC+Z) |
 
 - Windows: `%AppData%\CozmoAPRS\`

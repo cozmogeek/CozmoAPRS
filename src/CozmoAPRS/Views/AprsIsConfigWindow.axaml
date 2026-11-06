@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
         x:DataType="vm:AprsIsConfigViewModel"
         Title="APRS-IS Config"
-        Width="520" Height="420"
+        Width="520" Height="480"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -46,6 +46,15 @@
                 <CheckBox Content="Connect APRS-IS automatically"
                           IsChecked="{Binding ConnectAutomatically}"
                           Margin="0,8,0,0" />
+
+                <CheckBox Content="Log APRS-IS debug to message history"
+                          IsChecked="{Binding LogDebugToHistory}"
+                          Margin="0,8,0,0"
+                          ToolTip.Tip="Append connect/disconnect, # logresp, and each RF→iGate submit to history (sky-blue). Errors always appear in amber." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="When enabled, history shows connect/disconnect, server # logresp lines, and every RF→iGate packet submit so you can confirm packets are sent. Failures always appear (amber) even when this is off." />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

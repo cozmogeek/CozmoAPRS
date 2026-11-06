@@ -53,25 +53,28 @@ public sealed class MessageService
         _aprsIs = aprsIs;
         _store = store;
         _tnc.FrameReceived += OnTncFrameReceived;
-        _aprsIs.ServerError += (_, message) => AppendAprsIsError(message);
+        _aprsIs.ServerError += (_, message) => AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
+        _aprsIs.DebugLog += (_, message) => AppendAprsIsHistory(message, HistoryLineKind.AprsIsDebug);
         LoadFromDisk();
         Changed += (_, _) => PersistSoon();
     }
 
     public string StoreFilePath => _store.FilePath;
 
-    /// <summary>Append an APRS-IS diagnostic/error line (amber) to message history.</summary>
-    public void AppendAprsIsError(string message)
+    /// <summary>Append an APRS-IS error (amber) or debug (sky) line to message history.</summary>
+    public void AppendAprsIsHistory(string message, HistoryLineKind kind)
     {
         if (string.IsNullOrWhiteSpace(message))
             return;
+        if (kind is not (HistoryLineKind.AprsIsError or HistoryLineKind.AprsIsDebug))
+            kind = HistoryLineKind.AprsIsError;
 
         void Apply()
         {
             HistoryLines.Add(new HistoryLineEntry
             {
                 Text = $"{UtcTimestamp.NowFormatted()}  {message.Trim()}",
-                Kind = HistoryLineKind.AprsIsError,
+                Kind = kind,
                 TimestampUtc = UtcTimestamp.Now
             });
             NotifyChanged();
@@ -82,6 +85,10 @@ public sealed class MessageService
         else
             Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
     }
+
+    /// <summary>Append an APRS-IS diagnostic/error line (amber) to message history.</summary>
+    public void AppendAprsIsError(string message) =>
+        AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
 
     public void LoadFromDisk()
     {

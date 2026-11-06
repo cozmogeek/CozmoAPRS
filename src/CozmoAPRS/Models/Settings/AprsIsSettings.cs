@@ -16,6 +16,12 @@ public sealed class AprsIsSettings
     public int ServerPort { get; set; } = 14580;
     public bool ConnectAutomatically { get; set; } = true;
 
+    /// <summary>
+    /// When enabled, APRS-IS connect/disconnect, # logresp, and each RF→iGate submit
+    /// are appended to message history (errors always appear regardless).
+    /// </summary>
+    public bool LogDebugToHistory { get; set; }
+
     public ObservableCollection<string> Servers { get; set; } = new(DefaultServers);
 
     public static IReadOnlyList<string> DefaultServers { get; } =

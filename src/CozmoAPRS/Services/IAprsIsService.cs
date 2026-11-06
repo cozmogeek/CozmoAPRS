@@ -18,6 +18,12 @@ public interface IAprsIsService : IAsyncDisposable
     /// <summary>Raised for login rejects, # logresp failures, connect/write/iGate errors (user-visible).</summary>
     event EventHandler<string>? ServerError;
 
+    /// <summary>
+    /// Optional debug lines (connect/disconnect, verified # logresp, iGate submits).
+    /// Raised only when AprsIsSettings.LogDebugToHistory is on.
+    /// </summary>
+    event EventHandler<string>? DebugLog;
+
     Task ConnectAsync(CancellationToken cancellationToken = default);
     Task DisconnectAsync();
 

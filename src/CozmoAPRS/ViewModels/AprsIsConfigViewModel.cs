@@ -25,6 +25,9 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private bool _connectAutomatically = true;
 
     [ObservableProperty]
+    private bool _logDebugToHistory;
+
+    [ObservableProperty]
     private string? _validationError;
 
     public ObservableCollection<string> Servers { get; } = [];
@@ -42,6 +45,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         SelectedServer = cfg.SelectedServer;
         ServerPort = cfg.ServerPort;
         ConnectAutomatically = cfg.ConnectAutomatically;
+        LogDebugToHistory = cfg.LogDebugToHistory;
         Servers.Clear();
         foreach (var s in cfg.Servers)
             Servers.Add(s);
@@ -70,6 +74,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         cfg.SelectedServer = SelectedServer;
         cfg.ServerPort = ServerPort;
         cfg.ConnectAutomatically = ConnectAutomatically;
+        cfg.LogDebugToHistory = LogDebugToHistory;
         cfg.Servers = new ObservableCollection<string>(Servers);
         _settings.Save();
         error = null;
