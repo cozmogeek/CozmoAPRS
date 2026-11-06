@@ -117,7 +117,9 @@
                         </TreeView.KeyBindings>
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource="{Binding Children}">
-                                <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding Title}"
+                                           FontWeight="{Binding TitleFontWeight}"
+                                           TextWrapping="NoWrap" />
                             </TreeDataTemplate>
                         </TreeView.ItemTemplate>
                     </TreeView>

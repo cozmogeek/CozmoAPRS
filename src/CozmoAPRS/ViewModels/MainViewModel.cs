@@ -339,22 +339,25 @@ public partial class MainViewModel : ViewModelBase
 
         foreach (var group in direct)
         {
+            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
             var node = new TreeNodeViewModel
             {
                 Title = group.Key,
                 NodeKind = "direct",
                 Callsign = group.Key,
                 IsExpanded = true,
-                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+                Detail = BuildThreadDetail(ordered),
+                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
             };
-            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            foreach (var msg in ordered)
             {
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{msg.TimestampDisplay}  {(msg.IsOutgoing ? "You" : msg.FromCallsign)}: {Truncate(msg.Body, 40)}",
                     NodeKind = "message",
                     Callsign = group.Key,
-                    Payload = msg
+                    Payload = msg,
+                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect
                 });
             }
             _directInbox.Children.Add(node);
@@ -369,20 +372,23 @@ public partial class MainViewModel : ViewModelBase
 
         foreach (var group in overheard)
         {
+            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
             var node = new TreeNodeViewModel
             {
                 Title = group.Key,
                 NodeKind = "thread",
                 IsExpanded = false,
-                Detail = BuildThreadDetail(group.OrderBy(m => m.TimestampUtc))
+                Detail = BuildThreadDetail(ordered),
+                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
             };
-            foreach (var msg in group.OrderBy(m => m.TimestampUtc))
+            foreach (var msg in ordered)
             {
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{msg.TimestampDisplay}  {msg.FromCallsign} → {msg.ToCallsign}: {Truncate(msg.Body, 40)}",
                     NodeKind = "message",
-                    Payload = msg
+                    Payload = msg,
+                    EmphasizeDirect = !msg.IsOutgoing && msg.HeardDirect
                 });
             }
             _messagesRoot.Children.Add(node);
@@ -392,21 +398,24 @@ public partial class MainViewModel : ViewModelBase
                      .GroupBy(b => b.Callsign.ToUpperInvariant())
                      .OrderBy(g => g.Key))
         {
+            var ordered = beaconGroup.OrderBy(b => b.TimestampUtc).ToList();
             var node = new TreeNodeViewModel
             {
                 Title = beaconGroup.Key,
                 NodeKind = "beacon-call",
                 Callsign = beaconGroup.Key,
-                IsExpanded = false
+                IsExpanded = false,
+                EmphasizeDirect = ordered.Any(b => !b.IsOutgoing && b.HeardDirect)
             };
-            foreach (var beacon in beaconGroup.OrderBy(b => b.TimestampUtc))
+            foreach (var beacon in ordered)
             {
                 node.Children.Add(new TreeNodeViewModel
                 {
                     Title = $"{beacon.TimestampDisplay}  {Truncate(beacon.Comment ?? "", 48)}",
                     NodeKind = "beacon",
                     Callsign = beacon.Callsign,
-                    Payload = beacon
+                    Payload = beacon,
+                    EmphasizeDirect = !beacon.IsOutgoing && beacon.HeardDirect
                 });
             }
             _beaconsRoot.Children.Add(node);
@@ -468,21 +477,27 @@ public partial class MainViewModel : ViewModelBase
             my = "N0CALL";
         }
 
+        // Direct RF (empty digi path) → callsign renders bold in the tree.
         _services.Messages.IngestRfMessage(new AprsMessage
         {
             FromCallsign = "W1AW",
             ToCallsign = my.ToUpperInvariant(),
             Body = "Welcome to CozmoAPRS — RF-only messaging scaffold.",
             IsOutgoing = false,
+            HeardDirect = true,
+            DigipeaterPath = string.Empty,
             TimestampUtc = UtcTimestamp.Now.AddMinutes(-12)
         });
 
+        // Digipeated / via path → normal weight unless a direct frame is also present.
         _services.Messages.IngestRfMessage(new AprsMessage
         {
             FromCallsign = "RS0ISS",
             ToCallsign = "CQ",
             Body = "ARISS beacon traffic sample",
             IsOutgoing = false,
+            HeardDirect = false,
+            DigipeaterPath = "ARISS,SGATE",
             TimestampUtc = UtcTimestamp.Now.AddMinutes(-8)
         });
 
@@ -492,6 +507,8 @@ public partial class MainViewModel : ViewModelBase
             ToCallsign = "RS0ISS",
             Body = "Heard you on the pass",
             IsOutgoing = false,
+            HeardDirect = false,
+            DigipeaterPath = "WIDE1-1*",
             TimestampUtc = UtcTimestamp.Now.AddMinutes(-7)
         });
 
@@ -501,6 +518,7 @@ public partial class MainViewModel : ViewModelBase
             Comment = "ARISS",
             Path = "ARISS,SGATE",
             IsOutgoing = false,
+            HeardDirect = false,
             TimestampUtc = UtcTimestamp.Now.AddMinutes(-5)
         });
     }

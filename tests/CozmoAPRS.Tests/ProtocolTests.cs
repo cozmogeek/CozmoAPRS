@@ -35,9 +35,35 @@ public class ProtocolTests
         Assert.Equal("Hello via ISS", parsed.MessageText);
         Assert.Equal("01", parsed.MessageId);
 
+        var msg = AprsCodec.ToMessage(frame, parsed);
+        Assert.NotNull(msg);
+        Assert.False(msg!.HeardDirect); // digipeater path present
+        Assert.False(string.IsNullOrWhiteSpace(msg.DigipeaterPath));
+
         var tnc2 = frame.ToTnc2();
         Assert.StartsWith("N0CALL-7>APRS,ARISS,DP0SNX:", tnc2);
         Assert.Contains(":W1AW     :Hello via ISS{01", tnc2);
+    }
+
+    [Fact]
+    public void DirectPath_EmptyDigipeaters_MarksHeardDirect()
+    {
+        var info = AprsCodec.BuildMessageInfo("N0CALL", "Direct RF", "03");
+        var ax25 = Ax25Codec.EncodeUiFrame(
+            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse("W1AW"),
+            Array.Empty<Ax25Address>(),
+            info);
+
+        Assert.True(Ax25Codec.TryDecode(ax25, out var frame));
+        var parsed = AprsCodec.Parse(frame!.Information);
+        var msg = AprsCodec.ToMessage(frame, parsed);
+        Assert.NotNull(msg);
+        Assert.True(msg!.HeardDirect);
+        Assert.True(string.IsNullOrWhiteSpace(msg.DigipeaterPath));
+        Assert.True(AprsCodec.IsDirectPath(null));
+        Assert.True(AprsCodec.IsDirectPath(""));
+        Assert.False(AprsCodec.IsDirectPath("WIDE1-1"));
     }
 
     [Fact]

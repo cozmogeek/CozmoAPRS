@@ -14,6 +14,15 @@ public sealed class AprsMessage
     public string? MessageId { get; init; }
     public bool Acknowledged { get; set; }
 
+    /// <summary>
+    /// True when this packet was heard over RF with an empty digipeater path (direct, non-repeated).
+    /// Outgoing local TX is not "heard"; RF echoes set this from the received frame path.
+    /// </summary>
+    public bool HeardDirect { get; init; }
+
+    /// <summary>Digipeater path as heard (empty for direct).</summary>
+    public string? DigipeaterPath { get; init; }
+
     public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
 
     /// <summary>Thread key for overheard traffic between two stations (alphabetical).</summary>

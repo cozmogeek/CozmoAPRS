@@ -103,6 +103,7 @@ public static class AprsCodec
         if (info.Kind != AprsInfoKind.Message || info.MessageAddressee is null || info.MessageText is null)
             return null;
 
+        var path = frame.PathDisplay;
         return new AprsMessage
         {
             FromCallsign = frame.Source.Display,
@@ -110,20 +111,34 @@ public static class AprsCodec
             Body = info.MessageText,
             MessageId = info.MessageId,
             IsOutgoing = false,
-            TimestampUtc = UtcTimestamp.Now
+            TimestampUtc = UtcTimestamp.Now,
+            DigipeaterPath = path,
+            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count)
         };
     }
 
     public static AprsBeacon ToBeacon(Ax25Frame frame, AprsInfo info)
     {
+        var path = frame.PathDisplay;
         return new AprsBeacon
         {
             Callsign = frame.Source.Display,
             Comment = info.PositionOrComment ?? info.RawText,
-            Path = frame.PathDisplay,
+            Path = path,
             Location = null,
             IsOutgoing = false,
-            TimestampUtc = UtcTimestamp.Now
+            TimestampUtc = UtcTimestamp.Now,
+            HeardDirect = IsDirectPath(path, frame.Digipeaters.Count)
         };
+    }
+
+    /// <summary>Direct RF: no digipeater vias (empty / via-none path).</summary>
+    public static bool IsDirectPath(string? digipeaterPath, int digipeaterCount = -1)
+    {
+        if (digipeaterCount == 0)
+            return true;
+        if (digipeaterCount > 0)
+            return false;
+        return string.IsNullOrWhiteSpace(digipeaterPath);
     }
 }
