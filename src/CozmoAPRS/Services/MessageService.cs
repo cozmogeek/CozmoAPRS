@@ -80,6 +80,21 @@ public sealed class MessageService
         Changed += (_, _) => PersistSoon();
     }
 
+    /// <summary>Marks a new app session in the persisted Log (UTC+Z).</summary>
+    public void AppendSessionStarted()
+    {
+        var now = UtcTimestamp.Now;
+        HistoryLines.Add(new HistoryLineEntry
+        {
+            Text = $"{UtcTimestamp.Format(now)}  CozmoAPRS started",
+            Kind = HistoryLineKind.Normal,
+            TimestampUtc = now
+        });
+        TrimLog();
+        NotifyChanged();
+        RaiseLogUpdated();
+    }
+
     public string StoreFilePath => _store.FilePath;
 
     /// <summary>Append an APRS-IS error (amber) or debug (sky) line to message history.</summary>

@@ -18,6 +18,8 @@ public sealed class AppServices : IAsyncDisposable
 
     public async Task StartAsync()
     {
+        Messages.AppendSessionStarted();
+
         if (Settings.Current.Tnc.AutoReconnect)
         {
             Tnc.BeginConnecting();
