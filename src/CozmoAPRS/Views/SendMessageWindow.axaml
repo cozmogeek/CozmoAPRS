@@ -5,7 +5,7 @@
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
-        Width="480" Height="380"
+        Width="480" Height="360"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -37,11 +37,6 @@
             <TextBlock Opacity="0.7"
                        FontSize="12"
                        Text="{Binding BodyLengthHint}" />
-
-            <TextBlock Text="Messages are sent via RF (TNC) only. They are iGated only if heard again over RF."
-                       Opacity="0.7"
-                       TextWrapping="Wrap"
-                       FontSize="12" />
         </StackPanel>
     </DockPanel>
 </Window>
