@@ -17,6 +17,7 @@ public sealed class AprsIsService : IAprsIsService
     private readonly SettingsService _settings;
     private readonly object _gate = new();
     private CancellationTokenSource? _runCts;
+    private CancellationTokenSource? _reconnectCts;
     private TcpClient? _client;
     private NetworkStream? _stream;
     private Task? _readLoop;
@@ -85,7 +86,10 @@ public sealed class AprsIsService : IAprsIsService
     {
         IsEnabled = enabled;
         if (!enabled)
+        {
+            CancelPendingReconnect();
             _ = DisconnectAsync();
+        }
         else if (_settings.Current.AprsIs.ConnectAutomatically)
             _ = ConnectAsync();
         StateChanged?.Invoke(this, EventArgs.Empty);
@@ -112,7 +116,8 @@ public sealed class AprsIsService : IAprsIsService
             return;
         }
 
-        await DisconnectAsync().ConfigureAwait(false);
+        // Tear down without CancelPendingReconnect — auto-reconnect calls us with its CTS.
+        await TeardownSessionAsync(logDisconnect: false).ConfigureAwait(false);
         State = ConnectionState.Connecting;
         _loginRejected = false;
         _lastIgateSkipError = null;
@@ -147,10 +152,17 @@ public sealed class AprsIsService : IAprsIsService
             ConnectedServer = null;
             State = ConnectionState.Disconnected;
             RaiseError($"APRS-IS: connect failed — {ex.Message}");
+            ScheduleReconnect();
         }
     }
 
     public async Task DisconnectAsync()
+    {
+        CancelPendingReconnect();
+        await TeardownSessionAsync(logDisconnect: true).ConfigureAwait(false);
+    }
+
+    private async Task TeardownSessionAsync(bool logDisconnect)
     {
         // Only log when tearing down a live session (not the pre-connect cleanup).
         var wasConnected = State == ConnectionState.Connected || _client is not null;
@@ -167,7 +179,7 @@ public sealed class AprsIsService : IAprsIsService
         await CleanupAsync().ConfigureAwait(false);
         ConnectedServer = null;
         State = ConnectionState.Disconnected;
-        if (wasConnected)
+        if (logDisconnect && wasConnected)
             RaiseDebug(server is null
                 ? "APRS-IS: disconnected"
                 : $"APRS-IS: disconnected from {server}");
@@ -272,6 +284,55 @@ public sealed class AprsIsService : IAprsIsService
         RaiseDebug(server is null
             ? "APRS-IS: disconnected (connection ended)"
             : $"APRS-IS: disconnected from {server} (connection ended)");
+        ScheduleReconnect();
+    }
+
+    private void ScheduleReconnect()
+    {
+        if (!IsEnabled || _loginRejected || !_settings.Current.AprsIs.ConnectAutomatically)
+            return;
+
+        CancelPendingReconnect();
+        var cts = new CancellationTokenSource();
+        _reconnectCts = cts;
+        _ = ReconnectLaterAsync(cts.Token);
+    }
+
+    private void CancelPendingReconnect()
+    {
+        var cts = _reconnectCts;
+        _reconnectCts = null;
+        if (cts is null)
+            return;
+        try { cts.Cancel(); } catch { /* ignore */ }
+        cts.Dispose();
+    }
+
+    private async Task ReconnectLaterAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var delaySec = Math.Clamp(_settings.Current.AprsIs.ReconnectDelaySeconds, 0, 3600);
+            if (delaySec > 0)
+                await Task.Delay(TimeSpan.FromSeconds(delaySec), cancellationToken).ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            if (!IsEnabled || _loginRejected ||
+                !_settings.Current.AprsIs.ConnectAutomatically ||
+                State != ConnectionState.Disconnected)
+                return;
+
+            await ConnectAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // intentional cancel (disconnect / disable)
+        }
+        catch
+        {
+            // ignore; next failure schedules another attempt
+        }
     }
 
     private void HandleServerLine(string line)

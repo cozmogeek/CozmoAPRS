@@ -14,6 +14,7 @@ public class AprsIsConfigViewModelTests
         SelectedServer: "noam.aprs2.net",
         ServerPort: 14580,
         ConnectAutomatically: true,
+        ReconnectDelaySeconds: 5,
         LogDebugToHistory: false,
         ServersJoined: "noam.aprs2.net");
 
@@ -35,5 +36,6 @@ public class AprsIsConfigViewModelTests
         Assert.False((original with { IgateSubmitMode = IgateSubmitMode.All }).AffectsConnection(original));
         Assert.False((original with { AllowedIgateDigipeaters = "WIDE1-1" }).AffectsConnection(original));
         Assert.False((original with { LogDebugToHistory = true }).AffectsConnection(original));
+        Assert.False((original with { ReconnectDelaySeconds = 10 }).AffectsConnection(original));
     }
 }

@@ -5,7 +5,7 @@
         x:Class="CozmoAPRS.Views.TncConfigWindow"
         x:DataType="vm:TncConfigViewModel"
         Title="TNC Config"
-        Width="560" Height="620"
+        Width="560" Height="680"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -44,7 +44,6 @@
                         <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding Port}" />
                         <TextBlock Text="KISS TX Port" />
                         <NumericUpDown Minimum="0" Maximum="15" Value="{Binding KissTxPort}" />
-                        <CheckBox Content="Automatically Reconnect" IsChecked="{Binding AutoReconnect}" />
                     </StackPanel>
                 </Border>
 
@@ -71,6 +70,25 @@
                         <ComboBox ItemsSource="{Binding RfSpeeds}" SelectedItem="{Binding RfSpeed}" />
                         <TextBlock Text="EOL char" />
                         <ComboBox ItemsSource="{Binding EolOptions}" SelectedItem="{Binding EolChar}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Connection" FontWeight="SemiBold" />
+                        <CheckBox Content="Automatically reconnect"
+                                  IsChecked="{Binding AutoReconnect}" />
+                        <TextBlock Text="Reconnect delay (seconds)" />
+                        <NumericUpDown Minimum="0" Maximum="3600"
+                                       Value="{Binding ReconnectDelaySeconds}"
+                                       IsEnabled="{Binding AutoReconnect}" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   Text="Wait this long after a failed connect or unexpected drop before retrying. Default 5. Failures are written to the Log." />
                     </StackPanel>
                 </Border>
             </StackPanel>

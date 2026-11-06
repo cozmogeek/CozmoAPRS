@@ -25,6 +25,9 @@ public partial class TncConfigViewModel : ViewModelBase
     private bool _autoReconnect = true;
 
     [ObservableProperty]
+    private int _reconnectDelaySeconds = 5;
+
+    [ObservableProperty]
     private string _comPort = string.Empty;
 
     [ObservableProperty]
@@ -80,6 +83,7 @@ public partial class TncConfigViewModel : ViewModelBase
         Port = tnc.Port;
         KissTxPort = tnc.KissTxPort;
         AutoReconnect = tnc.AutoReconnect;
+        ReconnectDelaySeconds = Math.Clamp(tnc.ReconnectDelaySeconds, 0, 3600);
         ComPort = tnc.ComPort;
         BaudRate = tnc.BaudRate;
         DataBits = tnc.DataBits;
@@ -122,6 +126,7 @@ public partial class TncConfigViewModel : ViewModelBase
         tnc.Port = Port;
         tnc.KissTxPort = KissTxPort;
         tnc.AutoReconnect = AutoReconnect;
+        tnc.ReconnectDelaySeconds = Math.Clamp(ReconnectDelaySeconds, 0, 3600);
         tnc.ComPort = ComPort.Trim();
         tnc.BaudRate = BaudRate;
         tnc.DataBits = DataBits;

@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
         x:DataType="vm:AprsIsConfigViewModel"
         Title="APRS-IS Config"
-        Width="540" Height="580"
+        Width="540" Height="640"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -70,6 +70,16 @@
                 <CheckBox Content="Connect APRS-IS automatically"
                           IsChecked="{Binding ConnectAutomatically}"
                           Margin="0,8,0,0" />
+                <TextBlock Text="Reconnect delay (seconds)"
+                           Margin="0,8,0,0"
+                           IsEnabled="{Binding ConnectAutomatically}" />
+                <NumericUpDown Minimum="0" Maximum="3600"
+                               Value="{Binding ReconnectDelaySeconds}"
+                               IsEnabled="{Binding ConnectAutomatically}" />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="Wait this long after a failed connect or drop before retrying when auto-connect is on. Default 5. Failures are written to the Log." />
 
                 <CheckBox Content="Log APRS-IS debug to Log pane"
                           IsChecked="{Binding LogDebugToHistory}"

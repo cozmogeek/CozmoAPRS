@@ -54,6 +54,7 @@ public sealed class KissTncService : IKissTncService
 
     public event EventHandler? StateChanged;
     public event EventHandler<byte[]>? FrameReceived;
+    public event EventHandler<string>? ConnectionFailed;
 
     public KissTncService(SettingsService settings)
     {
@@ -114,11 +115,12 @@ public sealed class KissTncService : IKissTncService
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
             _keepaliveLoop = Task.Run(() => KeepaliveLoopAsync(cts.Token), cts.Token);
         }
-        catch
+        catch (Exception ex)
         {
             try { await transport.DisposeAsync().ConfigureAwait(false); } catch { /* ignore */ }
             _transport = null;
             State = ConnectionState.Disconnected;
+            RaiseConnectionFailed($"TNC: connect failed ({_endpoint}) — {ex.Message}");
             if (_settings.Current.Tnc.AutoReconnect && IsEnabled && !cancellationToken.IsCancellationRequested)
                 _ = ReconnectLaterAsync();
         }
@@ -185,12 +187,15 @@ public sealed class KissTncService : IKissTncService
         {
             return;
         }
-        catch
+        catch (Exception ex)
         {
-            // fall through to reconnect
+            await HandleDisconnectAsync($"TNC: read error ({_endpoint}) — {ex.Message}")
+                .ConfigureAwait(false);
+            return;
         }
 
-        await HandleDisconnectAsync().ConfigureAwait(false);
+        await HandleDisconnectAsync($"TNC: disconnected unexpectedly from {_endpoint}")
+            .ConfigureAwait(false);
     }
 
     private async Task KeepaliveLoopAsync(CancellationToken cancellationToken)
@@ -211,14 +216,20 @@ public sealed class KissTncService : IKissTncService
                 continue;
 
             if (!transport.ProbeHealthy())
-                await HandleDisconnectAsync().ConfigureAwait(false);
+            {
+                await HandleDisconnectAsync($"TNC: link lost ({_endpoint}) — keepalive probe failed")
+                    .ConfigureAwait(false);
+            }
         }
     }
 
-    private async Task HandleDisconnectAsync()
+    private async Task HandleDisconnectAsync(string? logMessage)
     {
         await CleanupAsync().ConfigureAwait(false);
         State = ConnectionState.Disconnected;
+        if (logMessage is not null)
+            RaiseConnectionFailed(logMessage);
+
         if (IsEnabled && _settings.Current.Tnc.AutoReconnect)
             await ReconnectLaterAsync().ConfigureAwait(false);
     }
@@ -227,8 +238,11 @@ public sealed class KissTncService : IKissTncService
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
-            if (IsEnabled && State == ConnectionState.Disconnected)
+            var delaySec = Math.Clamp(_settings.Current.Tnc.ReconnectDelaySeconds, 0, 3600);
+            if (delaySec > 0)
+                await Task.Delay(TimeSpan.FromSeconds(delaySec)).ConfigureAwait(false);
+            if (IsEnabled && State == ConnectionState.Disconnected &&
+                _settings.Current.Tnc.AutoReconnect)
                 await ConnectAsync().ConfigureAwait(false);
         }
         catch
@@ -236,6 +250,9 @@ public sealed class KissTncService : IKissTncService
             // ignore; next cycle retries
         }
     }
+
+    private void RaiseConnectionFailed(string message) =>
+        ConnectionFailed?.Invoke(this, message);
 
     private async Task CleanupAsync()
     {
@@ -271,6 +288,7 @@ public sealed class KissTncService : IKissTncService
         Port = src.Port,
         KissTxPort = src.KissTxPort,
         AutoReconnect = src.AutoReconnect,
+        ReconnectDelaySeconds = src.ReconnectDelaySeconds,
         ComPort = src.ComPort,
         BaudRate = src.BaudRate,
         DataBits = src.DataBits,

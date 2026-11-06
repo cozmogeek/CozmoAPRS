@@ -25,6 +25,9 @@ public sealed class AprsIsSettings
     public int ServerPort { get; set; } = 14580;
     public bool ConnectAutomatically { get; set; } = true;
 
+    /// <summary>Seconds to wait before auto-reconnect after a drop or failed connect (default 5).</summary>
+    public int ReconnectDelaySeconds { get; set; } = 5;
+
     /// <summary>
     /// When enabled, APRS-IS connect/disconnect, # logresp, and each RF→iGate submit
     /// are appended to message history (errors always appear regardless).

@@ -37,6 +37,9 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private bool _connectAutomatically = true;
 
     [ObservableProperty]
+    private int _reconnectDelaySeconds = 5;
+
+    [ObservableProperty]
     private bool _logDebugToHistory;
 
     [ObservableProperty]
@@ -106,6 +109,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         SelectedServer = cfg.SelectedServer;
         ServerPort = cfg.ServerPort;
         ConnectAutomatically = cfg.ConnectAutomatically;
+        ReconnectDelaySeconds = Math.Clamp(cfg.ReconnectDelaySeconds, 0, 3600);
         LogDebugToHistory = cfg.LogDebugToHistory;
         Servers.Clear();
         foreach (var s in cfg.Servers)
@@ -162,6 +166,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         cfg.SelectedServer = next.SelectedServer;
         cfg.ServerPort = next.ServerPort;
         cfg.ConnectAutomatically = next.ConnectAutomatically;
+        cfg.ReconnectDelaySeconds = next.ReconnectDelaySeconds;
         cfg.LogDebugToHistory = next.LogDebugToHistory;
         cfg.Servers = new ObservableCollection<string>(Servers);
         _settings.Save();
@@ -184,6 +189,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         SelectedServer.Trim(),
         ServerPort,
         ConnectAutomatically,
+        Math.Clamp(ReconnectDelaySeconds, 0, 3600),
         LogDebugToHistory,
         string.Join('\n', Servers));
 
@@ -195,6 +201,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         string SelectedServer,
         int ServerPort,
         bool ConnectAutomatically,
+        int ReconnectDelaySeconds,
         bool LogDebugToHistory,
         string ServersJoined)
     {

@@ -73,6 +73,7 @@ public sealed class MessageService
         _aprsIs = aprsIs;
         _store = store;
         _tnc.FrameReceived += OnTncFrameReceived;
+        _tnc.ConnectionFailed += (_, message) => AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
         _aprsIs.ServerError += (_, message) => AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
         _aprsIs.DebugLog += (_, message) => AppendAprsIsHistory(message, HistoryLineKind.AprsIsDebug);
         LoadFromDisk();
