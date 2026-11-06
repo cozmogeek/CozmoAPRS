@@ -18,6 +18,10 @@
         <vm:MainViewModel />
     </Design.DataContext>
 
+    <Window.KeyBindings>
+        <KeyBinding Gesture="F1" Command="{Binding SendBeaconCommand}" />
+    </Window.KeyBindings>
+
     <DockPanel>
         <Menu DockPanel.Dock="Top">
             <MenuItem Header="_File">
@@ -93,8 +97,9 @@
                 <Button Content="Send Message"
                         Command="{Binding OpenSendMessageCommand}"
                         CommandParameter="{Binding #RootWindow}" />
-                <Button Content="Send Beacon"
-                        Command="{Binding SendBeaconCommand}" />
+                <Button Content="Send Beacon (F1)"
+                        Command="{Binding SendBeaconCommand}"
+                        ToolTip.Tip="Send position beacon (F1)" />
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"
