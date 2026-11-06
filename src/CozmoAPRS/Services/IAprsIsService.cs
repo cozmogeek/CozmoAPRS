@@ -4,7 +4,7 @@ namespace CozmoAPRS.Services;
 
 /// <summary>
 /// APRS-IS connection used only for RF→iGate of packets heard on the TNC.
-/// Never surfaces APRS-IS traffic into the messaging UI.
+/// Never surfaces APRS-IS traffic packets into the messaging inbox (errors may appear in history).
 /// </summary>
 public interface IAprsIsService : IAsyncDisposable
 {
@@ -14,6 +14,9 @@ public interface IAprsIsService : IAsyncDisposable
     string? ConnectedServer { get; }
 
     event EventHandler? StateChanged;
+
+    /// <summary>Raised for login rejects, # logresp failures, connect/write/iGate errors (user-visible).</summary>
+    event EventHandler<string>? ServerError;
 
     Task ConnectAsync(CancellationToken cancellationToken = default);
     Task DisconnectAsync();

@@ -12,7 +12,10 @@ public enum HistoryLineKind
     OwnSent = 1,
 
     /// <summary>RF-heard packet that was successfully RF→iGated to APRS-IS.</summary>
-    Igated = 2
+    Igated = 2,
+
+    /// <summary>APRS-IS login / server / iGate write failure (shown in history).</summary>
+    AprsIsError = 3
 }
 
 /// <summary>One row in the message-history pane (UTC+Z text + display kind).</summary>

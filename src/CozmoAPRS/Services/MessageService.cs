@@ -47,11 +47,35 @@ public sealed class MessageService
         _aprsIs = aprsIs;
         _store = store;
         _tnc.FrameReceived += OnTncFrameReceived;
+        _aprsIs.ServerError += (_, message) => AppendAprsIsError(message);
         LoadFromDisk();
         Changed += (_, _) => PersistSoon();
     }
 
     public string StoreFilePath => _store.FilePath;
+
+    /// <summary>Append an APRS-IS diagnostic/error line (amber) to message history.</summary>
+    public void AppendAprsIsError(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        void Apply()
+        {
+            HistoryLines.Add(new HistoryLineEntry
+            {
+                Text = $"{UtcTimestamp.NowFormatted()}  {message.Trim()}",
+                Kind = HistoryLineKind.AprsIsError,
+                TimestampUtc = UtcTimestamp.Now
+            });
+            NotifyChanged();
+        }
+
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+            Apply();
+        else
+            Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+    }
 
     public void LoadFromDisk()
     {

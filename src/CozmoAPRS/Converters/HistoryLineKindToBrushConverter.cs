@@ -9,8 +9,9 @@ public sealed class HistoryLineKindToBrushConverter : IValueConverter
 {
     public static readonly HistoryLineKindToBrushConverter Instance = new();
 
-    private static readonly IBrush OwnSent = new SolidColorBrush(Color.Parse("#F87171"));   // red
-    private static readonly IBrush Igated = new SolidColorBrush(Color.Parse("#4ADE80"));    // green
+    private static readonly IBrush OwnSent = new SolidColorBrush(Color.Parse("#F87171"));      // red
+    private static readonly IBrush Igated = new SolidColorBrush(Color.Parse("#4ADE80"));       // green
+    private static readonly IBrush AprsIsError = new SolidColorBrush(Color.Parse("#FBBF24"));  // amber
     private static readonly IBrush Normal = new SolidColorBrush(Color.Parse("#E5E5E5"));
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -20,6 +21,7 @@ public sealed class HistoryLineKindToBrushConverter : IValueConverter
         {
             HistoryLineKind.OwnSent => OwnSent,
             HistoryLineKind.Igated => Igated,
+            HistoryLineKind.AprsIsError => AprsIsError,
             _ => Normal
         };
     }

@@ -1,13 +1,15 @@
 using System.Net.Sockets;
 using System.Text;
 using CozmoAPRS.Models;
+using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Services;
 
 /// <summary>
 /// Real-enough APRS-IS TCP client.
 /// - Connects and tracks state for the status stoplight.
-/// - Discards all inbound IS traffic (no message RX/display from APRS-IS).
+/// - Watches # logresp / server comment lines for login failures (shown in history).
+/// - Does not surface APRS-IS message traffic into the inbox.
 /// - iGates only RF-heard packets when EnableRfToIgate is on.
 /// </summary>
 public sealed class AprsIsService : IAprsIsService
@@ -21,6 +23,8 @@ public sealed class AprsIsService : IAprsIsService
     private ConnectionState _state = ConnectionState.Disconnected;
     private bool _enabled = true;
     private string? _connectedServer;
+    private bool _loginRejected;
+    private string? _lastIgateSkipError;
 
     public ConnectionState State
     {
@@ -58,6 +62,7 @@ public sealed class AprsIsService : IAprsIsService
     }
 
     public event EventHandler? StateChanged;
+    public event EventHandler<string>? ServerError;
 
     public AprsIsService(SettingsService settings)
     {
@@ -81,14 +86,24 @@ public sealed class AprsIsService : IAprsIsService
 
         var cfg = _settings.Current.AprsIs;
         var callsign = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(callsign) || string.IsNullOrWhiteSpace(cfg.Passcode))
+        if (string.IsNullOrWhiteSpace(callsign))
         {
             State = ConnectionState.Disconnected;
+            RaiseError("APRS-IS: set your callsign in APRS Config before connecting.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(cfg.Passcode))
+        {
+            State = ConnectionState.Disconnected;
+            RaiseError("APRS-IS: passcode is required (login will be rejected without it).");
             return;
         }
 
         await DisconnectAsync().ConfigureAwait(false);
         State = ConnectionState.Connecting;
+        _loginRejected = false;
+        _lastIgateSkipError = null;
 
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _runCts = cts;
@@ -103,7 +118,6 @@ public sealed class AprsIsService : IAprsIsService
             _client = client;
             _stream = client.GetStream();
 
-            // Minimal receive filter: we discard all inbound lines for the messaging UI anyway.
             var login =
                 $"user {callsign} pass {cfg.Passcode} vers CozmoAPRS 0.1 filter r/0/0/1\r\n";
             var bytes = Encoding.ASCII.GetBytes(login);
@@ -112,13 +126,14 @@ public sealed class AprsIsService : IAprsIsService
 
             ConnectedServer = cfg.SelectedServer;
             State = ConnectionState.Connected;
-            _readLoop = Task.Run(() => ReadAndDiscardLoopAsync(cts.Token), cts.Token);
+            _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
         }
-        catch
+        catch (Exception ex)
         {
             await CleanupAsync().ConfigureAwait(false);
             ConnectedServer = null;
             State = ConnectionState.Disconnected;
+            RaiseError($"APRS-IS: connect failed — {ex.Message}");
         }
     }
 
@@ -142,29 +157,52 @@ public sealed class AprsIsService : IAprsIsService
         if (!_settings.Current.AprsIs.EnableRfToIgate)
             return false;
 
-        if (State != ConnectionState.Connected || _stream is null)
+        if (_loginRejected)
+        {
+            RaiseIgateSkipOnce("APRS-IS: iGate skipped — login was rejected (unverified).");
             return false;
+        }
+
+        if (State != ConnectionState.Connected || _stream is null)
+        {
+            RaiseIgateSkipOnce("APRS-IS: iGate failed — not connected.");
+            return false;
+        }
 
         if (!_settings.Current.AprsIs.CanSendToAprsIs)
+        {
+            RaiseIgateSkipOnce("APRS-IS: iGate failed — passcode is required.");
             return false;
+        }
 
-        var line = aprsPacket.TrimEnd('\r', '\n') + "\r\n";
-        var bytes = Encoding.ASCII.GetBytes(line);
-        await _stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
-        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-        return true;
+        try
+        {
+            var line = aprsPacket.TrimEnd('\r', '\n') + "\r\n";
+            var bytes = Encoding.ASCII.GetBytes(line);
+            await _stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            _lastIgateSkipError = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            RaiseError($"APRS-IS: iGate write failed — {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>
-    /// Intentionally discards all APRS-IS inbound traffic so messages are never received via IS.
+    /// Reads APRS-IS lines: surfaces # logresp / server errors; never feeds packets into the inbox.
     /// </summary>
-    private async Task ReadAndDiscardLoopAsync(CancellationToken cancellationToken)
+    private async Task ReadLoopAsync(CancellationToken cancellationToken)
     {
         var stream = _stream;
         if (stream is null)
             return;
 
         var buffer = new byte[4096];
+        var pending = new StringBuilder();
+
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -172,23 +210,84 @@ public sealed class AprsIsService : IAprsIsService
                 var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)
                     .ConfigureAwait(false);
                 if (read == 0)
+                {
+                    RaiseError("APRS-IS: server closed the connection.");
                     break;
-                // Discard: messaging UX is RF/TNC-heard only.
+                }
+
+                pending.Append(Encoding.ASCII.GetString(buffer, 0, read));
+                while (true)
+                {
+                    var text = pending.ToString();
+                    var nl = text.IndexOfAny(['\r', '\n']);
+                    if (nl < 0)
+                        break;
+
+                    var line = text[..nl];
+                    var skip = 1;
+                    if (nl + 1 < text.Length && text[nl] == '\r' && text[nl + 1] == '\n')
+                        skip = 2;
+                    pending.Clear();
+                    pending.Append(text[(nl + skip)..]);
+
+                    HandleServerLine(line);
+                }
             }
         }
         catch (OperationCanceledException)
         {
             return;
         }
-        catch
+        catch (Exception ex)
         {
-            // fall through
+            RaiseError($"APRS-IS: read error — {ex.Message}");
         }
 
         await CleanupAsync().ConfigureAwait(false);
         ConnectedServer = null;
         State = ConnectionState.Disconnected;
     }
+
+    private void HandleServerLine(string line)
+    {
+        line = line.Trim();
+        if (line.Length == 0)
+            return;
+
+        // APRS-IS comment / control lines start with '#'.
+        if (!line.StartsWith('#'))
+            return; // discard traffic packets (RF-only messaging UX)
+
+        switch (AprsIsServerLine.ClassifyLogResp(line))
+        {
+            case AprsIsLogRespKind.Unverified:
+                _loginRejected = true;
+                RaiseError($"APRS-IS: login rejected — {line}");
+                _ = DisconnectAsync();
+                return;
+            case AprsIsLogRespKind.Verified:
+                _loginRejected = false;
+                _lastIgateSkipError = null;
+                return;
+            case AprsIsLogRespKind.Other:
+                RaiseError($"APRS-IS: login response — {line}");
+                return;
+        }
+
+        if (AprsIsServerLine.LooksLikeServerError(line))
+            RaiseError($"APRS-IS: {line}");
+    }
+
+    private void RaiseIgateSkipOnce(string message)
+    {
+        if (string.Equals(_lastIgateSkipError, message, StringComparison.Ordinal))
+            return;
+        _lastIgateSkipError = message;
+        RaiseError(message);
+    }
+
+    private void RaiseError(string message) =>
+        ServerError?.Invoke(this, message);
 
     private async Task CleanupAsync()
     {
