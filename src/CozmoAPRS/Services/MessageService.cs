@@ -219,7 +219,11 @@ public sealed class MessageService
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
-                _ = IgateRfHeardAsync(tnc2Packet, onSuccess: () => MarkIgated(message, historyEntry));
+                _ = IgateRfHeardAsync(
+                    tnc2Packet,
+                    message.HeardDirect,
+                    message.DigipeaterPath,
+                    onSuccess: () => MarkIgated(message, historyEntry));
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -238,7 +242,11 @@ public sealed class MessageService
             RaiseRfPacketHeard();
 
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
-                _ = IgateRfHeardAsync(tnc2Packet, onSuccess: () => MarkIgated(beacon, historyEntry));
+                _ = IgateRfHeardAsync(
+                    tnc2Packet,
+                    beacon.HeardDirect,
+                    beacon.Path,
+                    onSuccess: () => MarkIgated(beacon, historyEntry));
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -407,13 +415,35 @@ public sealed class MessageService
     }
 
     /// <summary>
-    /// RF→iGate: forward TNC-heard packets (other stations, digipeaters, and our own
-    /// RF-echoed traffic) when Enable RF to iGate is on. Never called for local TX.
+    /// RF→iGate: forward TNC-heard packets when Enable RF to iGate is on and the
+    /// configured <see cref="Models.Settings.IgateSubmitMode"/> allows this path.
+    /// Never called for local TX.
     /// </summary>
-    private async Task IgateRfHeardAsync(string aprsPacket, Action? onSuccess = null)
+    private async Task IgateRfHeardAsync(
+        string aprsPacket,
+        bool heardDirect,
+        string? digipeaterPath,
+        Action? onSuccess = null)
     {
         try
         {
+            var cfg = _settings.Current.AprsIs;
+            if (!IgateSubmitPolicy.Allows(
+                    cfg.IgateSubmitMode,
+                    heardDirect,
+                    digipeaterPath,
+                    cfg.AllowedIgateDigipeaters))
+            {
+                if (cfg.LogDebugToHistory)
+                {
+                    AppendAprsIsHistory(
+                        $"APRS-IS: iGate skipped by submit mode ({cfg.IgateSubmitMode}) — {TruncatePacket(aprsPacket)}",
+                        HistoryLineKind.AprsIsDebug);
+                }
+
+                return;
+            }
+
             if (await _aprsIs.IgateRfHeardPacketAsync(aprsPacket).ConfigureAwait(false))
                 onSuccess?.Invoke();
         }
@@ -421,6 +451,12 @@ public sealed class MessageService
         {
             // iGate failure must not break RF RX path.
         }
+    }
+
+    private static string TruncatePacket(string packet)
+    {
+        var line = packet.TrimEnd('\r', '\n');
+        return line.Length <= 100 ? line : line[..97] + "…";
     }
 
     private void MarkIgated(AprsMessage message, HistoryLineEntry? historyEntry)

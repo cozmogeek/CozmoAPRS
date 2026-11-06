@@ -5,11 +5,20 @@ namespace CozmoAPRS.Models.Settings;
 public sealed class AprsIsSettings
 {
     /// <summary>
-    /// When enabled, packets heard over RF (TNC) are forwarded to APRS-IS — including other
-    /// stations and digipeated/satellite echoes of our own traffic. Local TX is never sent
-    /// directly to APRS-IS; messaging UI never displays APRS-IS-sourced traffic.
+    /// When enabled, packets heard over RF (TNC) may be forwarded to APRS-IS per
+    /// <see cref="IgateSubmitMode"/>. Local TX is never sent directly to APRS-IS;
+    /// messaging UI never displays APRS-IS-sourced traffic.
     /// </summary>
     public bool EnableRfToIgate { get; set; } = true;
+
+    /// <summary>Which RF-heard packets are eligible for RF→iGate (when EnableRfToIgate is on).</summary>
+    public IgateSubmitMode IgateSubmitMode { get; set; } = IgateSubmitMode.DirectOrListedDigis;
+
+    /// <summary>
+    /// Comma-separated digipeater callsigns for <see cref="IgateSubmitMode.DirectOrListedDigis"/>
+    /// (default RS0ISS,DP0SNX). Matched against the heard digi path (SSID optional; '*' ignored).
+    /// </summary>
+    public string AllowedIgateDigipeaters { get; set; } = IgateSubmitPolicyDefaults.AllowedDigipeaters;
 
     public string Passcode { get; set; } = string.Empty;
     public string SelectedServer { get; set; } = "noam.aprs2.net";

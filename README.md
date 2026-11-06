@@ -18,7 +18,7 @@ Built with **.NET 10** and **Avalonia UI** (dark theme by default). Targets **Wi
 - UTC timestamps with trailing `Z`
 - RF→iGate policy:
   - Local TX is sent via TNC only (never pushed directly to APRS-IS)
-  - Packets **heard over RF** (TNC) may be iGated when **Enable RF to iGate** is on — including digipeated/satellite echoes of your own traffic
+  - Packets **heard over RF** (TNC) may be iGated when **Enable RF to iGate** is on, filtered by submit mode: direct-only, all, or **direct + listed digis** (default mode; digis `RS0ISS,DP0SNX`)
   - Messaging UI never displays APRS-IS-sourced traffic
 
 ## Requirements

@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
         x:DataType="vm:AprsIsConfigViewModel"
         Title="APRS-IS Config"
-        Width="520" Height="480"
+        Width="540" Height="580"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -29,7 +29,31 @@
                           IsChecked="{Binding EnableRfToIgate}" />
                 <TextBlock TextWrapping="Wrap"
                            Opacity="0.75"
-                           Text="When enabled, packets heard over RF (TNC) are forwarded to APRS-IS — including other stations and digipeated/satellite echoes of your own traffic. Your local transmit is never sent directly to APRS-IS. Messaging UI never displays APRS-IS-sourced traffic." />
+                           Text="When enabled, packets heard over RF (TNC) may be forwarded to APRS-IS per the submit mode below. Your local transmit is never sent directly to APRS-IS. Messaging UI never displays APRS-IS-sourced traffic." />
+
+                <TextBlock Text="iGate submit mode" FontWeight="SemiBold" Margin="0,12,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Only submit directly heard packets"
+                             IsChecked="{Binding SubmitModeDirectOnly}"
+                             Margin="0,4,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Submit all packets"
+                             IsChecked="{Binding SubmitModeAll}"
+                             Margin="0,2,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Submit directly heard packets plus any repeated by:"
+                             IsChecked="{Binding SubmitModeDirectOrListedDigis}"
+                             Margin="0,2,0,0" />
+                <TextBox Text="{Binding AllowedIgateDigipeaters}"
+                         PlaceholderText="RS0ISS,DP0SNX"
+                         IsEnabled="{Binding AllowedDigipeatersEnabled}"
+                         Margin="24,4,0,0"
+                         ToolTip.Tip="Comma-separated digipeater callsigns. A packet is iGated if heard direct or if its digi path includes one of these calls." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Margin="24,2,0,0"
+                           Text="Mode 3 matches digipeater path tokens (SSID optional; trailing * ignored), e.g. RS0ISS* or DP0SNX-1." />
 
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBox Text="{Binding Passcode}" PasswordChar="•" />
