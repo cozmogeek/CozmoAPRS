@@ -47,4 +47,13 @@ public class AprsIsServerLineTests
     [InlineData("N0CALL>APRS:hello", false)]
     public void IsPeriodicStatusComment(string line, bool expected) =>
         Assert.Equal(expected, AprsIsServerLine.IsPeriodicStatusComment(line));
+
+    [Fact]
+    public void Keepalive_IsNeverServerError()
+    {
+        // Even if a version hash accidentally contained "fail", treat as keepalive.
+        const string line = "# aprsc 2.1.11-g80df3c5 6 Nov 2024 20:15:32 GMT T2RDU 1.2.3.4:14580";
+        Assert.True(AprsIsServerLine.IsPeriodicStatusComment(line));
+        Assert.False(AprsIsServerLine.LooksLikeServerError(line));
+    }
 }

@@ -56,6 +56,10 @@ public static partial class AprsIsServerLine
         if (lower.Contains("logresp", StringComparison.Ordinal))
             return false;
 
+        // Keepalive / banner lines must never be classified as errors.
+        if (IsServerSoftwareComment(lower))
+            return false;
+
         return lower.Contains("invalid", StringComparison.Ordinal) ||
                lower.Contains("error", StringComparison.Ordinal) ||
                lower.Contains("denied", StringComparison.Ordinal) ||
@@ -75,23 +79,17 @@ public static partial class AprsIsServerLine
         var lower = line.ToLowerInvariant();
         if (lower.Contains("logresp", StringComparison.Ordinal))
             return false;
-        if (LooksLikeServerError(line))
-            return false;
 
-        // "# aprsc 2.1.11-g… 6 Nov 2024 20:15:32 GMT T2RDU …"
-        if (lower.StartsWith("# aprsc", StringComparison.Ordinal) ||
-            lower.Contains(" aprsc ", StringComparison.Ordinal))
-            return true;
-
-        // Other common IS server software keepalives / banners.
-        if (lower.Contains("javaprssrvr", StringComparison.Ordinal) ||
-            lower.StartsWith("# javaprs", StringComparison.Ordinal) ||
-            lower.StartsWith("# aprsd", StringComparison.Ordinal) ||
-            lower.StartsWith("# aprscode", StringComparison.Ordinal))
-            return true;
-
-        return false;
+        return IsServerSoftwareComment(lower);
     }
+
+    private static bool IsServerSoftwareComment(string lower) =>
+        lower.StartsWith("# aprsc", StringComparison.Ordinal) ||
+        lower.Contains(" aprsc ", StringComparison.Ordinal) ||
+        lower.Contains("javaprssrvr", StringComparison.Ordinal) ||
+        lower.StartsWith("# javaprs", StringComparison.Ordinal) ||
+        lower.StartsWith("# aprsd", StringComparison.Ordinal) ||
+        lower.StartsWith("# aprscode", StringComparison.Ordinal);
 
     // "# logresp CALL verified, server T2RDU" / "… unverified, server T2TEST"
     [GeneratedRegex(@"\bserver\s+([A-Za-z0-9._-]+)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
