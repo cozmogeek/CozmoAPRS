@@ -1,0 +1,39 @@
+using CozmoAPRS.Models.Settings;
+using CozmoAPRS.ViewModels;
+using Xunit;
+
+namespace CozmoAPRS.Tests;
+
+public class AprsIsConfigViewModelTests
+{
+    private static AprsIsConfigViewModel.Snapshot BaseSnapshot() => new(
+        EnableRfToIgate: true,
+        IgateSubmitMode: IgateSubmitMode.DirectOrListedDigis,
+        AllowedIgateDigipeaters: "RS0ISS,DP0SNX",
+        Passcode: "12345",
+        SelectedServer: "noam.aprs2.net",
+        ServerPort: 14580,
+        ConnectAutomatically: true,
+        LogDebugToHistory: false,
+        ServersJoined: "noam.aprs2.net");
+
+    [Fact]
+    public void AffectsConnection_TrueForServerPortPasscodeAutoConnect()
+    {
+        var original = BaseSnapshot();
+        Assert.True((original with { SelectedServer = "euro.aprs2.net" }).AffectsConnection(original));
+        Assert.True((original with { ServerPort = 10152 }).AffectsConnection(original));
+        Assert.True((original with { Passcode = "99999" }).AffectsConnection(original));
+        Assert.True((original with { ConnectAutomatically = false }).AffectsConnection(original));
+    }
+
+    [Fact]
+    public void AffectsConnection_FalseForIgateFilterAndDebugOnly()
+    {
+        var original = BaseSnapshot();
+        Assert.False((original with { EnableRfToIgate = false }).AffectsConnection(original));
+        Assert.False((original with { IgateSubmitMode = IgateSubmitMode.All }).AffectsConnection(original));
+        Assert.False((original with { AllowedIgateDigipeaters = "WIDE1-1" }).AffectsConnection(original));
+        Assert.False((original with { LogDebugToHistory = true }).AffectsConnection(original));
+    }
+}

@@ -9,6 +9,7 @@ namespace CozmoAPRS.ViewModels;
 public partial class AprsIsConfigViewModel : ViewModelBase
 {
     private readonly SettingsService _settings;
+    private Snapshot _original;
 
     [ObservableProperty]
     private bool _enableRfToIgate = true;
@@ -42,6 +43,15 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private string? _validationError;
 
     public ObservableCollection<string> Servers { get; } = [];
+
+    /// <summary>True after a successful OK that wrote different settings to disk.</summary>
+    public bool SettingsChanged { get; private set; }
+
+    /// <summary>
+    /// True when OK changed server/port/passcode/connect-automatically — caller should
+    /// reconnect (or disconnect) APRS-IS. Unrelated toggles (iGate filter, debug log) do not set this.
+    /// </summary>
+    public bool ConnectionSettingsChanged { get; private set; }
 
     public bool SubmitModeDirectOnly
     {
@@ -100,11 +110,21 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         Servers.Clear();
         foreach (var s in cfg.Servers)
             Servers.Add(s);
+        _original = CaptureSnapshot();
+        SettingsChanged = false;
+        ConnectionSettingsChanged = false;
     }
 
+    /// <summary>
+    /// Validate and, when values differ from open-time settings, persist them.
+    /// Returns true so the dialog can close on OK even when nothing changed (no-op apply).
+    /// </summary>
     public bool TryApply(out string? error)
     {
         ValidationError = null;
+        SettingsChanged = false;
+        ConnectionSettingsChanged = false;
+
         if (ServerPort is < 1 or > 65535)
         {
             error = "Server port must be numeric between 1 and 65535.";
@@ -127,20 +147,61 @@ public partial class AprsIsConfigViewModel : ViewModelBase
             return false;
         }
 
+        var next = CaptureSnapshot();
+        if (next.Equals(_original))
+        {
+            error = null;
+            return true;
+        }
+
         var cfg = _settings.Current.AprsIs;
-        cfg.EnableRfToIgate = EnableRfToIgate;
-        cfg.IgateSubmitMode = IgateSubmitMode;
-        cfg.AllowedIgateDigipeaters = string.IsNullOrWhiteSpace(AllowedIgateDigipeaters)
-            ? IgateSubmitPolicy.DefaultAllowedDigipeaters
-            : AllowedIgateDigipeaters.Trim();
-        cfg.Passcode = Passcode.Trim();
-        cfg.SelectedServer = SelectedServer;
-        cfg.ServerPort = ServerPort;
-        cfg.ConnectAutomatically = ConnectAutomatically;
-        cfg.LogDebugToHistory = LogDebugToHistory;
+        cfg.EnableRfToIgate = next.EnableRfToIgate;
+        cfg.IgateSubmitMode = next.IgateSubmitMode;
+        cfg.AllowedIgateDigipeaters = next.AllowedIgateDigipeaters;
+        cfg.Passcode = next.Passcode;
+        cfg.SelectedServer = next.SelectedServer;
+        cfg.ServerPort = next.ServerPort;
+        cfg.ConnectAutomatically = next.ConnectAutomatically;
+        cfg.LogDebugToHistory = next.LogDebugToHistory;
         cfg.Servers = new ObservableCollection<string>(Servers);
         _settings.Save();
+
+        SettingsChanged = true;
+        ConnectionSettingsChanged = next.AffectsConnection(_original);
+        _original = next;
         error = null;
         return true;
+    }
+
+    /// <summary>Current editor values normalized the same way as persist.</summary>
+    public Snapshot CaptureSnapshot() => new(
+        EnableRfToIgate,
+        IgateSubmitMode,
+        string.IsNullOrWhiteSpace(AllowedIgateDigipeaters)
+            ? IgateSubmitPolicy.DefaultAllowedDigipeaters
+            : AllowedIgateDigipeaters.Trim(),
+        Passcode.Trim(),
+        SelectedServer.Trim(),
+        ServerPort,
+        ConnectAutomatically,
+        LogDebugToHistory,
+        string.Join('\n', Servers));
+
+    public readonly record struct Snapshot(
+        bool EnableRfToIgate,
+        IgateSubmitMode IgateSubmitMode,
+        string AllowedIgateDigipeaters,
+        string Passcode,
+        string SelectedServer,
+        int ServerPort,
+        bool ConnectAutomatically,
+        bool LogDebugToHistory,
+        string ServersJoined)
+    {
+        public bool AffectsConnection(Snapshot other) =>
+            !string.Equals(SelectedServer, other.SelectedServer, StringComparison.Ordinal) ||
+            ServerPort != other.ServerPort ||
+            !string.Equals(Passcode, other.Passcode, StringComparison.Ordinal) ||
+            ConnectAutomatically != other.ConnectAutomatically;
     }
 }

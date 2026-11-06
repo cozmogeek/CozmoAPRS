@@ -348,13 +348,21 @@ public partial class MainViewModel : ViewModelBase
     {
         var vm = new AprsIsConfigViewModel(_services.Settings);
         var win = new AprsIsConfigWindow { DataContext = vm };
+
+        // Cancel / close without OK must not reconnect. Non-modal Show() cannot wait for a result.
+        bool accepted = false;
         if (owner is not null)
-            await win.ShowDialog(owner);
+            accepted = await win.ShowDialog<bool>(owner);
         else
             win.Show();
 
+        if (!accepted || !vm.ConnectionSettingsChanged)
+            return;
+
         if (_services.Settings.Current.AprsIs.ConnectAutomatically && _services.AprsIs.IsEnabled)
             _ = _services.AprsIs.ConnectAsync();
+        else
+            _ = _services.AprsIs.DisconnectAsync();
     }
 
     private async Task ShowSendMessageAsync(Window? owner, string? prefillTo)
