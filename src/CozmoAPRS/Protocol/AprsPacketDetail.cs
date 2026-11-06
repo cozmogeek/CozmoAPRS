@@ -18,7 +18,7 @@ public static class AprsPacketDetail
             fields.Add(new DetailField { Label = "Message", Value = message.Body });
 
         if (!string.IsNullOrWhiteSpace(message.MessageId))
-            fields.Add(new DetailField { Label = "Msg ID", Value = "{" + message.MessageId });
+            fields.Add(new DetailField { Label = "Msg ID", Value = message.MessageId });
 
         AddPath(fields, message.DigipeaterPath, message.HeardDirect);
         AddDestination(fields, message.Destination);

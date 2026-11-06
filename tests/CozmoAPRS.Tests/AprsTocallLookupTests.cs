@@ -39,7 +39,7 @@ public class AprsPacketDetailTests
         Assert.Contains(fields, f => f.Label == "From" && f.Value == "W1AW");
         Assert.Contains(fields, f => f.Label == "To" && f.Value == "N0CALL");
         Assert.Contains(fields, f => f.Label == "Message" && f.Value == "Hello");
-        Assert.Contains(fields, f => f.Label == "Msg ID" && f.Value == "{01");
+        Assert.Contains(fields, f => f.Label == "Msg ID" && f.Value == "01");
         Assert.Contains(fields, f => f.Label == "Path" && f.Value == "WIDE1-1");
         Assert.Contains(fields, f => f.Label == "App ID" && f.Value.Contains("Kenwood TH-D72", StringComparison.Ordinal));
         Assert.Equal(msg.RawPacket, AprsPacketDetail.BuildMessageRaw(msg));

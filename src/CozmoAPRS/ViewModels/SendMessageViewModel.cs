@@ -38,13 +38,13 @@ public partial class SendMessageViewModel : ViewModelBase
     public string CharactersRemainingHint =>
         $"{CharactersRemaining} character{(CharactersRemaining == 1 ? "" : "s")} remaining";
 
-    /// <summary>APRS trailing id as transmitted, e.g. <c>{01</c>.</summary>
-    public string MessageIdTag => "{" + MessageId;
-
+    /// <summary>
+    /// Message ID digits/letters only (the <c>{</c> on the wire is the delimiter, not part of the ID).
+    /// </summary>
     public string MessageIdHint =>
         Sent
-            ? $"Sent with ID {MessageIdTag} (for ACK)"
-            : $"Outgoing ID {MessageIdTag} (for ACK)";
+            ? $"Sent with ID {MessageId} (for ACK)"
+            : $"Outgoing ID {MessageId} (for ACK)";
 
     public SendMessageViewModel(SettingsService settings, MessageService messages, string? prefillTo = null)
     {

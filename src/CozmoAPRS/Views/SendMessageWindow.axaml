@@ -46,7 +46,7 @@
                            FontFamily="Consolas,Courier New,monospace"
                            VerticalAlignment="Center"
                            Text="{Binding MessageIdHint}"
-                           ToolTip.Tip="APRS message number appended as {nn for acknowledgement correlation." />
+                           ToolTip.Tip="APRS message ID (wire form is {id). Used for acknowledgement correlation." />
             </Grid>
         </StackPanel>
     </DockPanel>
