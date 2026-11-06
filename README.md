@@ -7,6 +7,7 @@ Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Win
 ## Features (v1)
 
 - Messaging-first main window (Direct Inbox / Messages / Beacons / Outbox tree + detail + history)
+- “Only show direct packets” traffic-tree filter (hides digipeated-only RX; persists in settings)
 - APRS, TNC (Network KISS + Serial KISS), and APRS-IS configuration panels
 - Unified KISS TNC service: TCP and serial transports, keepalive / broken-link detection, auto-reconnect
 - AX.25 UI frame encode/decode + APRS message/position info fields over KISS
@@ -72,7 +73,7 @@ App data lives under the OS app-data folder:
 
 | File | Purpose |
 |------|---------|
-| `settings.json` | APRS / TNC / APRS-IS config, paths, callsign, recent callsigns, tree pane width |
+| `settings.json` | APRS / TNC / APRS-IS config, paths, callsign, recent callsigns, tree pane width, “Only show direct packets” |
 | `messages.json` | Direct Inbox / Messages / Beacons / Outbox source data + message history (UTC+Z) |
 
 - Windows: `%AppData%\CozmoAPRS\`

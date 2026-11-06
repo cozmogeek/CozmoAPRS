@@ -9,4 +9,9 @@ public sealed class AppSettings
 
     /// <summary>Width in pixels of the main-window traffic tree pane.</summary>
     public double TreePaneWidth { get; set; } = 280;
+
+    /// <summary>
+    /// When true, the traffic tree hides digipeated-only RX (keeps HeardDirect and local TX/outbox).
+    /// </summary>
+    public bool OnlyShowDirectPackets { get; set; }
 }

@@ -104,10 +104,13 @@
             <Border Grid.Column="0"
                     Background="#1E1E1E">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="Traffic"
-                               FontWeight="SemiBold"
-                               Margin="12,10,12,6" />
+                    <StackPanel DockPanel.Dock="Top" Margin="12,10,12,6" Spacing="6">
+                        <TextBlock Text="Traffic"
+                                   FontWeight="SemiBold" />
+                        <CheckBox Content="Only show direct packets"
+                                  IsChecked="{Binding OnlyShowDirectPackets}"
+                                  ToolTip.Tip="Hide digipeated-only traffic; keep packets heard direct (empty digi path) and your local TX" />
+                    </StackPanel>
                     <TreeView ItemsSource="{Binding RootNodes}"
                               SelectedItem="{Binding SelectedNode}"
                               Margin="4"

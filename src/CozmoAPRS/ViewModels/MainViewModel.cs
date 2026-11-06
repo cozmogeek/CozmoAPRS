@@ -47,6 +47,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private string? _replyCallsign;
 
+    [ObservableProperty]
+    private bool _onlyShowDirectPackets;
+
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
     public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
@@ -77,6 +80,8 @@ public partial class MainViewModel : ViewModelBase
         RootNodes.Add(_beaconsRoot);
         RootNodes.Add(_outboxRoot);
 
+        OnlyShowDirectPackets = _services.Settings.Current.OnlyShowDirectPackets;
+
         _services.Tnc.StateChanged += (_, _) => RefreshConnectionStatus();
         _services.AprsIs.StateChanged += (_, _) => RefreshConnectionStatus();
         _services.Messages.Changed += (_, _) => Dispatcher.UIThread.Post(() =>
@@ -103,6 +108,23 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public AppServices Services => _services;
+
+    partial void OnOnlyShowDirectPacketsChanged(bool value)
+    {
+        if (_services.Settings.Current.OnlyShowDirectPackets != value)
+        {
+            _services.Settings.Current.OnlyShowDirectPackets = value;
+            _services.Settings.Save();
+        }
+
+        RebuildTree();
+    }
+
+    /// <summary>
+    /// Direct-only filter: keep HeardDirect RX and local TX; hide digipeated-only heard traffic.
+    /// </summary>
+    public static bool PassesDirectPacketFilter(bool onlyShowDirect, bool isOutgoing, bool heardDirect) =>
+        !onlyShowDirect || isOutgoing || heardDirect;
 
     partial void OnSelectedNodeChanged(TreeNodeViewModel? value)
     {
@@ -342,10 +364,13 @@ public partial class MainViewModel : ViewModelBase
         _beaconsRoot.IsExpanded = expansion.GetValueOrDefault(_beaconsRoot.StableKey, true);
         _outboxRoot.IsExpanded = expansion.GetValueOrDefault(_outboxRoot.StableKey, true);
 
+        var onlyDirect = OnlyShowDirectPackets;
+
         var direct = _services.Messages.Messages
             .Where(m => !string.IsNullOrEmpty(myCall) &&
                         (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
                          (m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .GroupBy(m =>
             {
                 if (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase))
@@ -357,6 +382,8 @@ public partial class MainViewModel : ViewModelBase
         foreach (var group in direct)
         {
             var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            if (ordered.Count == 0)
+                continue;
             var key = $"direct|{group.Key}";
             var node = new TreeNodeViewModel
             {
@@ -389,12 +416,15 @@ public partial class MainViewModel : ViewModelBase
             .Where(m => string.IsNullOrEmpty(myCall) ||
                         (!string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
                          !(m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .GroupBy(m => AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign))
             .OrderBy(g => g.Key);
 
         foreach (var group in overheard)
         {
             var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            if (ordered.Count == 0)
+                continue;
             var key = $"thread|{group.Key}";
             var node = new TreeNodeViewModel
             {
@@ -422,10 +452,13 @@ public partial class MainViewModel : ViewModelBase
         }
 
         foreach (var beaconGroup in _services.Messages.Beacons
+                     .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
                      .GroupBy(b => b.Callsign.ToUpperInvariant())
                      .OrderBy(g => g.Key))
         {
             var ordered = beaconGroup.OrderBy(b => b.TimestampUtc).ToList();
+            if (ordered.Count == 0)
+                continue;
             var key = $"beacon-call|{beaconGroup.Key}";
             var node = new TreeNodeViewModel
             {
