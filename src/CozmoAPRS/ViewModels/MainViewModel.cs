@@ -53,6 +53,11 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     private bool _rxLit;
 
+    /// <summary>Brush for the RX stoplight (avoids converter timing issues with the pulse).</summary>
+    [ObservableProperty]
+    private Avalonia.Media.IBrush _rxBrush =
+        new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#6B7280"));
+
     public ObservableCollection<TreeNodeViewModel> RootNodes { get; } = [];
 
     public ObservableCollection<HistoryLineEntry> HistoryLines => _services.Messages.HistoryLines;
@@ -104,7 +109,7 @@ public partial class MainViewModel : ViewModelBase
             _rxPulseTimer.Stop();
             RxLit = false;
         };
-        _services.Messages.RfMessageReceived += (_, _) =>
+        _services.Messages.RfPacketHeard += (_, _) =>
             Dispatcher.UIThread.Post(PulseRxIndicator);
 
         // Only seed demo traffic when nothing was restored from messages.json.
@@ -125,8 +130,15 @@ public partial class MainViewModel : ViewModelBase
     private void PulseRxIndicator()
     {
         RxLit = true;
+        RxBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#22C55E"));
         _rxPulseTimer.Stop();
         _rxPulseTimer.Start();
+    }
+
+    partial void OnRxLitChanged(bool value)
+    {
+        if (!value)
+            RxBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#6B7280"));
     }
 
     partial void OnOnlyShowDirectPacketsChanged(bool value)

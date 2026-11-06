@@ -31,8 +31,11 @@ public sealed class MessageService
 
     public event EventHandler? Changed;
 
-    /// <summary>Raised on the UI thread when a new RF-heard message is ingested (for RX stoplight).</summary>
-    public event EventHandler? RfMessageReceived;
+    /// <summary>
+    /// Raised on the UI thread when any RF packet is heard/ingested (message or beacon,
+    /// including digipeated and overheard traffic — for the RX stoplight).
+    /// </summary>
+    public event EventHandler? RfPacketHeard;
 
     public MessageService(SettingsService settings, IKissTncService tnc, IAprsIsService aprsIs)
         : this(settings, tnc, aprsIs, new MessageStoreService())
@@ -205,8 +208,7 @@ public sealed class MessageService
             Messages.Add(message);
             var historyEntry = AppendHistory(message);
             NotifyChanged();
-            if (!message.IsOutgoing)
-                RfMessageReceived?.Invoke(this, EventArgs.Empty);
+            RaiseRfPacketHeard();
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
@@ -226,6 +228,7 @@ public sealed class MessageService
             Beacons.Add(beacon);
             var historyEntry = AppendBeaconHistory(beacon);
             NotifyChanged();
+            RaiseRfPacketHeard();
 
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
                 _ = IgateRfHeardAsync(tnc2Packet, onSuccess: () => MarkIgated(beacon, historyEntry));
@@ -370,6 +373,8 @@ public sealed class MessageService
         string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) &&
         a.IsOutgoing == b.IsOutgoing;
 
+    private void RaiseRfPacketHeard() => RfPacketHeard?.Invoke(this, EventArgs.Empty);
+
     private void OnTncFrameReceived(object? sender, byte[] kissPayload)
     {
         if (!Ax25Codec.TryDecode(kissPayload, out var frame) || frame is null)
@@ -378,11 +383,16 @@ public sealed class MessageService
         var info = AprsCodec.Parse(frame.Information);
         var tnc2 = frame.ToTnc2();
 
+        // Any decoded RF frame from the TNC pulses RX — including digipeated / not-to-me traffic.
+        // Ingest paths also raise for demo/injected packets; avoid double-pulse here by only
+        // raising when ingest cannot (malformed message info).
         if (info.Kind == AprsInfoKind.Message)
         {
             var msg = AprsCodec.ToMessage(frame, info);
             if (msg is not null)
                 IngestRfMessage(msg, tnc2Packet: tnc2);
+            else
+                RaiseRfPacketHeard();
             return;
         }
 

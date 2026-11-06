@@ -67,14 +67,14 @@
                             Spacing="8"
                             VerticalAlignment="Center"
                             Margin="12,0,8,0"
-                            ToolTip.Tip="Flashes green briefly when a new RX message is received">
+                            ToolTip.Tip="Flashes green ~0.5s on any RF packet heard from the TNC">
                     <TextBlock Text="RX:"
                                VerticalAlignment="Center"
                                Classes="muted" />
                     <Ellipse Width="12"
                              Height="12"
                              VerticalAlignment="Center"
-                             Fill="{Binding RxLit, Converter={x:Static conv:BoolToRxBrushConverter.Instance}}" />
+                             Fill="{Binding RxBrush}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3"
                            Text="{Binding StatusClock}"

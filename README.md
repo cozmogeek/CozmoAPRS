@@ -2,7 +2,7 @@
 
 Lightweight configurable APRS client for satellite and terrestrial RF operations.
 
-Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Windows** and **Linux** (Debian / Fedora).
+Built with **.NET 10** and **Avalonia UI** (dark theme by default). Targets **Windows** and **Linux** (Debian / Fedora).
 
 ## Features (v1)
 
@@ -11,7 +11,7 @@ Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Win
 - APRS, TNC (Network KISS + Serial KISS), and APRS-IS configuration panels
 - Unified KISS TNC service: TCP and serial transports, keepalive / broken-link detection, auto-reconnect
 - AX.25 UI frame encode/decode + APRS message/position info fields over KISS
-- APRS-IS / TNC connection stoplights, plus an RX stoplight (grey idle; green ~0.5s on each new RX message)
+- APRS-IS / TNC connection stoplights, plus an RX stoplight (grey idle; green ~0.5s on any RF packet heard from the TNC)
 - Message history colors: own TX (red), successful RF→iGate write (green), APRS-IS errors (amber) — login reject / `# logresp` / connect / iGate write failures
 - Double-click a callsign in message history/detail to open `https://aprs.fi/?c=raw&call=…` in the default browser
 - Double-click GPS coordinates (history, detail, beacon text, APRS Config location) to open `https://aprs.fi/#!call=…` for the associated station
@@ -23,7 +23,7 @@ Built with **.NET 8** and **Avalonia UI** (dark theme by default). Targets **Win
 
 ## Requirements
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (Avalonia 12 recommended TFM)
 
 ### Linux packages (Avalonia)
 
