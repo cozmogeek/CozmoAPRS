@@ -16,8 +16,13 @@ public sealed class MessageService
     /// <summary>Hard cap for the Log pane (oldest dropped). Keeps overnight RAM in check.</summary>
     public const int MaxLogLines = 500;
 
-    /// <summary>Cap stored messages / beacons (oldest dropped) so the traffic tree cannot grow without bound.</summary>
+    /// <summary>
+    /// Cap for auto-trimmed traffic-tree messages (overheard only). Own Sent/Outbox and
+    /// messages addressed to the configured callsign are never auto-deleted.
+    /// </summary>
     public const int MaxMessages = 500;
+
+    /// <summary>Cap stored beacons (oldest dropped).</summary>
     public const int MaxBeacons = 500;
 
     private readonly SettingsService _settings;
@@ -138,8 +143,9 @@ public sealed class MessageService
             Beacons.Clear();
             HistoryLines.Clear();
 
-            foreach (var msg in data.Messages.OrderBy(m => m.TimestampUtc).TakeLast(MaxMessages))
+            foreach (var msg in data.Messages.OrderBy(m => m.TimestampUtc))
                 Messages.Add(msg);
+            TrimExcessMessages();
             foreach (var beacon in data.Beacons.OrderBy(b => b.TimestampUtc).TakeLast(MaxBeacons))
                 Beacons.Add(beacon);
             foreach (var line in data.HistoryLines.TakeLast(MaxLogLines))
@@ -479,13 +485,52 @@ public sealed class MessageService
     private void AddMessage(AprsMessage message)
     {
         Messages.Add(message);
+        TrimExcessMessages();
+    }
+
+    /// <summary>
+    /// Drop oldest overheard messages until under <see cref="MaxMessages"/>.
+    /// Never auto-removes Outbox/Sent (<see cref="AprsMessage.IsOutgoing"/>) or Direct Inbox
+    /// messages addressed to the configured callsign — those leave only via user Delete.
+    /// </summary>
+    private void TrimExcessMessages()
+    {
         while (Messages.Count > MaxMessages)
         {
-            var oldest = Messages[0];
-            Messages.RemoveAt(0);
+            // List is chronological (append-only); first unprotected entry is the oldest cullable.
+            AprsMessage? victim = null;
+            foreach (var m in Messages)
+            {
+                if (!IsRetentionProtected(m))
+                {
+                    victim = m;
+                    break;
+                }
+            }
+
+            if (victim is null)
+                break; // only protected messages remain — allow Count > MaxMessages
+
+            Messages.Remove(victim);
             if (!_loading)
-                ItemRemoved?.Invoke(this, oldest);
+                ItemRemoved?.Invoke(this, victim);
         }
+    }
+
+    /// <summary>
+    /// True for messages that must stay until the user deletes them:
+    /// own TX (Outbox/Sent) and traffic addressed to our callsign (Direct Inbox).
+    /// </summary>
+    public bool IsRetentionProtected(AprsMessage message)
+    {
+        if (message.IsOutgoing)
+            return true;
+
+        var myCall = _settings.Current.Aprs.Callsign?.Trim();
+        if (string.IsNullOrEmpty(myCall))
+            return false;
+
+        return CallsignsMatch(message.ToCallsign, myCall);
     }
 
     private void AddBeacon(AprsBeacon beacon)
