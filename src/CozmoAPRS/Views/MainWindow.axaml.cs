@@ -1,9 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.ViewModels;
 
@@ -20,18 +22,29 @@ public partial class MainWindow : Window
     private const double MinTrafficListHeight = 80;
     private const double MaxTrafficListHeight = 600;
     private const double DefaultTrafficListHeight = 220;
+    private const double DefaultWindowWidth = 1100;
+    private const double DefaultWindowHeight = 700;
+    private const double MaxWindowWidth = 10000;
+    private const double MaxWindowHeight = 10000;
     private const double BottomEpsilon = 8;
 
     private bool _historyScrollHooked;
     private bool _suppressHistoryScrollTracking;
     private MainViewModel? _layoutVm;
     private SelectableTextBlock? _contextCopyTarget;
+    private bool _windowBoundsApplied;
+    private double _normalWidth = DefaultWindowWidth;
+    private double _normalHeight = DefaultWindowHeight;
+    private PixelPoint _normalPosition;
+    private bool _hasNormalPosition;
 
     public MainWindow()
     {
         InitializeComponent();
         Opened += OnOpenedApplyLayoutFromSettings;
         DataContextChanged += OnDataContextChangedHookHistory;
+        PositionChanged += (_, _) => CaptureNormalWindowBounds();
+        PropertyChanged += OnWindowPropertyChangedCaptureBounds;
     }
 
     private ColumnDefinition TreeColumn => MainSplitGrid.ColumnDefinitions[0];
@@ -42,9 +55,11 @@ public partial class MainWindow : Window
     private void OnOpenedApplyLayoutFromSettings(object? sender, EventArgs e)
     {
         Opened -= OnOpenedApplyLayoutFromSettings;
+        ApplyWindowBoundsFromSettings();
         ApplyTreeWidthFromSettings();
         ApplyHistoryHeightFromSettings();
         ApplyTrafficListHeightFromSettings();
+        CaptureNormalWindowBounds();
         HookHistoryUpdates();
         RebuildHistoryLogInlines();
         ScrollHistoryToBottomIfFollowing();
@@ -63,6 +78,12 @@ public partial class MainWindow : Window
         HookHistoryUpdates();
         RebuildHistoryLogInlines();
         ApplyTrafficListHeightFromSettings();
+    }
+
+    private void OnWindowPropertyChangedCaptureBounds(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == WidthProperty || e.Property == HeightProperty || e.Property == WindowStateProperty)
+            CaptureNormalWindowBounds();
     }
 
     private void OnLayoutViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -122,12 +143,9 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm)
             return;
 
-        if (!TreeColumn.Width.IsAbsolute)
+        if (!WriteTreeWidth(vm.Services.Settings.Current))
             return;
 
-        var width = ClampTreeWidth(TreeColumn.Width.Value);
-        TreeColumn.Width = new GridLength(width);
-        vm.Services.Settings.Current.TreePaneWidth = width;
         vm.Services.Settings.Save();
     }
 
@@ -145,12 +163,9 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm)
             return;
 
-        if (!HistoryRow.Height.IsAbsolute)
+        if (!WriteHistoryHeight(vm.Services.Settings.Current))
             return;
 
-        var height = ClampHistoryHeight(HistoryRow.Height.Value);
-        HistoryRow.Height = new GridLength(height);
-        vm.Services.Settings.Current.HistoryPaneHeight = height;
         vm.Services.Settings.Save();
     }
 
@@ -174,14 +189,149 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm || !vm.HasTrafficList)
             return;
 
-        if (!TrafficListRow.Height.IsAbsolute || TrafficListRow.Height.Value <= 0)
+        if (!WriteTrafficListHeight(vm.Services.Settings.Current))
             return;
+
+        vm.Services.Settings.Save();
+    }
+
+    private void ApplyWindowBoundsFromSettings()
+    {
+        if (_windowBoundsApplied || DataContext is not MainViewModel vm)
+            return;
+
+        var s = vm.Services.Settings.Current;
+        var width = ClampWindowWidth(s.WindowWidth);
+        var height = ClampWindowHeight(s.WindowHeight);
+
+        Width = width;
+        Height = height;
+        _normalWidth = width;
+        _normalHeight = height;
+
+        if (s.WindowX is int x && s.WindowY is int y)
+        {
+            var pos = new PixelPoint(x, y);
+            if (IsPositionVisibleOnAnyScreen(pos, width, height))
+            {
+                Position = pos;
+                _normalPosition = pos;
+                _hasNormalPosition = true;
+            }
+        }
+
+        if (s.WindowMaximized)
+            WindowState = WindowState.Maximized;
+
+        _windowBoundsApplied = true;
+    }
+
+    private void CaptureNormalWindowBounds()
+    {
+        if (!_windowBoundsApplied || WindowState != WindowState.Normal)
+            return;
+
+        if (double.IsFinite(Width) && Width > 0)
+            _normalWidth = Width;
+        if (double.IsFinite(Height) && Height > 0)
+            _normalHeight = Height;
+
+        _normalPosition = Position;
+        _hasNormalPosition = true;
+    }
+
+    private void WriteWindowBounds(AppSettings settings)
+    {
+        // Never persist minimized chrome; keep last normal size and whether we were maximized.
+        if (WindowState == WindowState.Minimized)
+            return;
+
+        CaptureNormalWindowBounds();
+
+        settings.WindowWidth = ClampWindowWidth(_normalWidth);
+        settings.WindowHeight = ClampWindowHeight(_normalHeight);
+        if (_hasNormalPosition)
+        {
+            settings.WindowX = _normalPosition.X;
+            settings.WindowY = _normalPosition.Y;
+        }
+
+        settings.WindowMaximized = WindowState == WindowState.Maximized;
+    }
+
+    private bool WriteTreeWidth(AppSettings settings)
+    {
+        if (!TreeColumn.Width.IsAbsolute)
+            return false;
+
+        var width = ClampTreeWidth(TreeColumn.Width.Value);
+        TreeColumn.Width = new GridLength(width);
+        settings.TreePaneWidth = width;
+        return true;
+    }
+
+    private bool WriteHistoryHeight(AppSettings settings)
+    {
+        if (!HistoryRow.Height.IsAbsolute)
+            return false;
+
+        var height = ClampHistoryHeight(HistoryRow.Height.Value);
+        HistoryRow.Height = new GridLength(height);
+        settings.HistoryPaneHeight = height;
+        return true;
+    }
+
+    private bool WriteTrafficListHeight(AppSettings settings)
+    {
+        if (DataContext is not MainViewModel { HasTrafficList: true })
+            return false;
+
+        if (!TrafficListRow.Height.IsAbsolute || TrafficListRow.Height.Value <= 0)
+            return false;
 
         var height = ClampTrafficListHeight(TrafficListRow.Height.Value);
         TrafficListRow.Height = new GridLength(height);
-        vm.Services.Settings.Current.TrafficListPaneHeight = height;
+        settings.TrafficListPaneHeight = height;
+        return true;
+    }
+
+    private void PersistAllLayout()
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var settings = vm.Services.Settings.Current;
+        WriteTreeWidth(settings);
+        WriteHistoryHeight(settings);
+        WriteTrafficListHeight(settings);
+        WriteWindowBounds(settings);
         vm.Services.Settings.Save();
     }
+
+    private bool IsPositionVisibleOnAnyScreen(PixelPoint position, double width, double height)
+    {
+        var screens = Screens?.All;
+        if (screens is null || screens.Count == 0)
+            return true;
+
+        var size = new PixelSize(
+            Math.Max(1, (int)Math.Round(width)),
+            Math.Max(1, (int)Math.Round(height)));
+        var windowRect = new PixelRect(position, size);
+        foreach (var screen in screens)
+        {
+            if (screen.WorkingArea.Intersects(windowRect))
+                return true;
+        }
+
+        return false;
+    }
+
+    private double ClampWindowWidth(double width) =>
+        Math.Clamp(double.IsFinite(width) ? width : DefaultWindowWidth, MinWidth, MaxWindowWidth);
+
+    private double ClampWindowHeight(double height) =>
+        Math.Clamp(double.IsFinite(height) ? height : DefaultWindowHeight, MinHeight, MaxWindowHeight);
 
     private static double ClampTreeWidth(double width) =>
         Math.Clamp(double.IsFinite(width) ? width : DefaultTreeWidth, MinTreeWidth, MaxTreeWidth);
@@ -194,9 +344,7 @@ public partial class MainWindow : Window
 
     private void OnExitClick(object? sender, RoutedEventArgs e)
     {
-        PersistTreeWidth();
-        PersistHistoryHeight();
-        PersistTrafficListHeight();
+        PersistAllLayout();
         Close();
     }
 
@@ -452,9 +600,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        PersistTreeWidth();
-        PersistHistoryHeight();
-        PersistTrafficListHeight();
+        PersistAllLayout();
         base.OnClosing(e);
     }
 }

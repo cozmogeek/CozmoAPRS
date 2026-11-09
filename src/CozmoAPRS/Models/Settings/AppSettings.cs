@@ -16,6 +16,21 @@ public sealed class AppSettings
     /// <summary>Height in pixels of the callsign traffic-list pane above message details.</summary>
     public double TrafficListPaneHeight { get; set; } = 220;
 
+    /// <summary>Main window width when not maximized.</summary>
+    public double WindowWidth { get; set; } = 1100;
+
+    /// <summary>Main window height when not maximized.</summary>
+    public double WindowHeight { get; set; } = 700;
+
+    /// <summary>Main window X pixel position when not maximized; null = OS default placement.</summary>
+    public int? WindowX { get; set; }
+
+    /// <summary>Main window Y pixel position when not maximized; null = OS default placement.</summary>
+    public int? WindowY { get; set; }
+
+    /// <summary>True when the main window should open maximized.</summary>
+    public bool WindowMaximized { get; set; }
+
     /// <summary>
     /// When true, the traffic tree hides digipeated-only RX (keeps HeardDirect and local TX/outbox).
     /// </summary>
