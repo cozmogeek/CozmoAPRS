@@ -5,7 +5,7 @@
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
-        Width="560" Height="540"
+        Width="560" Height="640"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -33,9 +33,9 @@
                     <StackPanel Grid.Column="0" Spacing="6">
                         <TextBlock Text="GPS / Location (APRS coordinates)" FontWeight="SemiBold" />
                         <TextBox Text="{Binding Location}"
-                                 PlaceholderText="4903.50N/07201.75Wd"
+                                 PlaceholderText="4903.50N/07201.75W"
                                  DoubleTapped="OnLocationDoubleTapped"
-                                 ToolTip.Tip="Required for beacons. Double-click to open aprs.fi map for your callsign." />
+                                 ToolTip.Tip="Uncompressed lat/lon (table between lat/lon, code after lon). Double-click to open aprs.fi map for your callsign." />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6">
                         <TextBlock Text="Beacon Comment" FontWeight="SemiBold" />
@@ -48,10 +48,57 @@
                                    Text="{Binding BeaconCommentLengthHint}" />
                     </StackPanel>
                 </Grid>
-                <TextBlock Text="Beacons use GPS + Beacon Comment from this page, with digipeater Path below."
+
+                <TextBlock Text="Beacon symbol"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBlock Text="Uncompressed APRS: symbol table between lat and lon (/ primary, \ alternate), symbol code after lon. Used when encoding TX beacons."
                            Opacity="0.7"
                            TextWrapping="Wrap"
                            FontSize="12" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <TextBlock Text="Symbol table" Opacity="0.85" FontSize="12" />
+                        <ComboBox ItemsSource="{Binding SymbolTableChoices}"
+                                  SelectedItem="{Binding SymbolTable}"
+                                  MinHeight="32"
+                                  HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Symbol code" Opacity="0.85" FontSize="12" Margin="0,4,0,0" />
+                        <TextBox Text="{Binding SymbolCode}"
+                                 MaxLength="1"
+                                 Width="56"
+                                 HorizontalAlignment="Left"
+                                 FontFamily="Consolas, Courier New, monospace"
+                                 ToolTip.Tip="One printable APRS symbol character (after longitude)." />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            Background="#111"
+                            BorderBrush="#333"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="8"
+                            VerticalAlignment="Center"
+                            IsVisible="{Binding HasSymbolPreview}">
+                        <Image Source="{Binding SymbolPreview}"
+                               Width="48"
+                               Height="48"
+                               Stretch="Uniform" />
+                    </Border>
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding SymbolPreviewHint}"
+                               VerticalAlignment="Center"
+                               Opacity="0.75"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               MaxWidth="160"
+                               IsVisible="{Binding HasSymbolPreview}" />
+                </Grid>
+
+                <TextBlock Text="Beacons use GPS + symbol + Beacon Comment from this page, with digipeater Path below."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Margin="0,4,0,0" />
 
                 <TextBlock Text="Path" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBlock Text="Select a saved path or type a new one, then Add. Delete removes the selected saved path."

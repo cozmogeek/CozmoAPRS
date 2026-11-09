@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Models.Settings;
 
@@ -6,11 +7,25 @@ public sealed class AprsSettings
 {
     public string Callsign { get; set; } = string.Empty;
 
-    /// <summary>APRS uncompressed GPS / position text used on beacon TX (e.g. 4903.50N/07201.75Wd).</summary>
+    /// <summary>
+    /// APRS uncompressed GPS / position text used on beacon TX (e.g. <c>4903.50N/07201.75W</c>).
+    /// Symbol table sits between lat/lon (<c>/</c> primary, <c>\</c> alternate); symbol code follows lon.
+    /// </summary>
     public string Location { get; set; } = string.Empty;
 
     /// <summary>Comment appended after the position on beacon TX.</summary>
     public string BeaconComment { get; set; } = "CozmoAPRS";
+
+    /// <summary>
+    /// Uncompressed symbol table between lat and lon: <c>/</c> primary or <c>\</c> alternate.
+    /// Applied when encoding TX beacons.
+    /// </summary>
+    public string SymbolTable { get; set; } = "/";
+
+    /// <summary>
+    /// Uncompressed symbol code after longitude (printable APRS symbol). Applied when encoding TX beacons.
+    /// </summary>
+    public string SymbolCode { get; set; } = "d";
 
     public string SelectedPath { get; set; } = "ARISS,DP0SNX";
     public bool SendMessageAcknowledgements { get; set; } = true;
@@ -30,4 +45,22 @@ public sealed class AprsSettings
     ];
 
     public bool CanTransmit => !string.IsNullOrWhiteSpace(Callsign);
+
+    public char ResolveSymbolTable()
+    {
+        var t = (SymbolTable ?? string.Empty).Trim();
+        if (t.Length > 0 && t[0] is '/' or '\\')
+            return t[0];
+        return AprsCodec.DefaultSymbolTable;
+    }
+
+    public char ResolveSymbolCode()
+    {
+        var c = (SymbolCode ?? string.Empty).Trim();
+        if (c.Length > 0 &&
+            c[0] is >= '!' and <= '~' &&
+            c[0] is not ('|' or '~' or '{' or '}'))
+            return c[0];
+        return AprsCodec.DefaultSymbolCode;
+    }
 }

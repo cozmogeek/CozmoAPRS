@@ -261,7 +261,11 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(beaconComment))
             beaconComment = "CozmoAPRS";
         const string destination = "APRS";
-        var infoBytes = AprsCodec.BuildPositionInfo(location, beaconComment);
+        var infoBytes = AprsCodec.BuildPositionInfo(
+            location,
+            beaconComment,
+            aprs.ResolveSymbolTable(),
+            aprs.ResolveSymbolCode());
         var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
         var rawPacket = string.IsNullOrWhiteSpace(path)
             ? $"{from}>{destination}:{infoText}"
@@ -751,7 +755,12 @@ public sealed class MessageService
             string.IsNullOrWhiteSpace(beacon.Path)
                 ? AprsTxPath.Resolve(_settings.Current.Aprs)
                 : beacon.Path);
-        var info = AprsCodec.BuildPositionInfo(beacon.Location, beacon.Comment);
+        var aprs = _settings.Current.Aprs;
+        var info = AprsCodec.BuildPositionInfo(
+            beacon.Location,
+            beacon.Comment,
+            aprs.ResolveSymbolTable(),
+            aprs.ResolveSymbolCode());
         return Ax25Codec.EncodeUiFrame(
             Ax25Address.Parse("APRS"),
             Ax25Address.Parse(beacon.Callsign),

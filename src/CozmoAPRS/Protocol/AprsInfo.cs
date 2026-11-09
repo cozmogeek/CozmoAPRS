@@ -37,7 +37,10 @@ public static partial class AprsCodec
     /// </summary>
     public const int CommentMaxLength = 43;
     public const char DefaultSymbolTable = '/';
-    /// <summary>APRS primary-table symbol code after lon (<c>=LAT/LONdcomment</c>). Matches common clients (<c>d</c>).</summary>
+    /// <summary>
+    /// Default symbol code after lon when none is configured
+    /// (<c>=LAT/LONdcomment</c> — table between lat/lon, code after lon).
+    /// </summary>
     public const char DefaultSymbolCode = 'd';
 
     /// <summary>
@@ -56,17 +59,26 @@ public static partial class AprsCodec
     /// <summary>
     /// Build a position beacon Information Field with trailing comment (APRS 1.0.1).
     /// Supports:
-    /// - uncompressed lat/long (+ optional symbol) → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>
+    /// - uncompressed lat/long → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>
+    ///   (symbol table between lat/lon: <c>/</c> primary or <c>\</c> alternate; symbol code after lon)
     /// - already-complete reports starting with <c>!</c>/<c>=</c>/<c>/</c>/<c>@</c>/Mic-E/` → pass-through + comment
     /// - compressed body (symbol-table + 8 base-91 + symbol…) → <c>=</c> + body + comment
+    /// When <paramref name="symbolTable"/> / <paramref name="symbolCode"/> are set, they override
+    /// the uncompressed table/code used for TX (replacing omitted or embedded defaults).
     /// </summary>
-    public static byte[] BuildPositionInfo(string? location, string? comment)
+    public static byte[] BuildPositionInfo(
+        string? location,
+        string? comment,
+        char? symbolTable = null,
+        char? symbolCode = null)
     {
+        var table = NormalizeSymbolTable(symbolTable);
+        var code = NormalizeSymbolCode(symbolCode);
         var cmt = SanitizeComment(comment);
         var loc = (location ?? string.Empty).Trim();
 
         if (string.IsNullOrWhiteSpace(loc))
-            loc = $"0000.00N{DefaultSymbolTable}00000.00E{DefaultSymbolCode}";
+            loc = $"0000.00N{table}00000.00E{code}";
 
         // Complete report with DTI (! = ; ` ' ). '/' and '@' may also be DTIs (timestamped)
         // but can collide with a compressed body that begins with symbol table '/' — check that next.
@@ -81,8 +93,10 @@ public static partial class AprsCodec
         if (loc.Length > 0 && loc[0] is '/' or '@')
             return Encoding.ASCII.GetBytes(AppendComment(loc, cmt));
 
-        // Uncompressed lat/long — ensure symbol table+code, use '=' (messaging capable, no timestamp).
-        if (TryNormalizeUncompressed(loc, out var normalized))
+        // Uncompressed lat/long — use '=' (messaging capable, no timestamp).
+        // Force configured table/code only when the caller passed explicit overrides (TX from settings).
+        var forceSymbol = symbolTable.HasValue || symbolCode.HasValue;
+        if (TryNormalizeUncompressed(loc, out var normalized, table, code, forceSymbol))
             return Encoding.ASCII.GetBytes("=" + normalized + cmt);
 
         // Last resort: treat as raw position payload after '='.
@@ -164,9 +178,19 @@ public static partial class AprsCodec
     }
 
     /// <summary>
-    /// Normalize uncompressed coords to <c>DDMM.mmN/DDDMM.mmWsym</c> (default <see cref="DefaultSymbolCode"/> if omitted).
+    /// Normalize uncompressed coords to <c>DDMM.mmN/DDDMM.mmWsym</c>.
+    /// Layout: lat, symbol table (<c>/</c> or <c>\</c>), lon, symbol code.
     /// </summary>
-    public static bool TryNormalizeUncompressed(string location, out string normalized)
+    /// <param name="forceSymbol">
+    /// When true, <paramref name="symbolTable"/> / <paramref name="symbolCode"/> replace any table/code
+    /// already present in <paramref name="location"/> (used for TX from APRS Config).
+    /// </param>
+    public static bool TryNormalizeUncompressed(
+        string location,
+        out string normalized,
+        char? symbolTable = null,
+        char? symbolCode = null,
+        bool forceSymbol = false)
     {
         normalized = string.Empty;
         var m = UncompressedLatLon().Match(location.Trim());
@@ -174,11 +198,20 @@ public static partial class AprsCodec
             return false;
 
         var lat = m.Groups[1].Value.ToUpperInvariant();
-        var table = m.Groups[2].Value[0];
         var lon = m.Groups[3].Value.ToUpperInvariant();
-        var symbol = m.Groups[4].Success && m.Groups[4].Value.Length > 0
-            ? m.Groups[4].Value[0]
-            : DefaultSymbolCode;
+        var table = forceSymbol
+            ? NormalizeSymbolTable(symbolTable)
+            : m.Groups[2].Value[0];
+        if (table is not ('/' or '\\'))
+            table = NormalizeSymbolTable(symbolTable);
+
+        char symbol;
+        if (forceSymbol)
+            symbol = NormalizeSymbolCode(symbolCode);
+        else if (m.Groups[4].Success && m.Groups[4].Value.Length > 0)
+            symbol = m.Groups[4].Value[0];
+        else
+            symbol = NormalizeSymbolCode(symbolCode);
 
         // Symbol must be printable ASCII; reject TNC switches.
         if (symbol is '|' or '~' or '{' or '}')
@@ -186,6 +219,19 @@ public static partial class AprsCodec
 
         normalized = $"{lat}{table}{lon}{symbol}";
         return true;
+    }
+
+    public static char NormalizeSymbolTable(char? table) =>
+        table is '/' or '\\' ? table.Value : DefaultSymbolTable;
+
+    public static char NormalizeSymbolCode(char? code)
+    {
+        if (code is null)
+            return DefaultSymbolCode;
+        var c = code.Value;
+        if (c is < '!' or > '~' or '|' or '~' or '{' or '}')
+            return DefaultSymbolCode;
+        return c;
     }
 
     public static bool LooksLikeCompressedBody(string body)

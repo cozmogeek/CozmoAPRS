@@ -72,6 +72,30 @@ public class AprsTxFormatTests
     }
 
     [Fact]
+    public void UncompressedBeacon_ConfigSymbolOverridesEmbedded()
+    {
+        // Layout: lat + table + lon + code. Config table/code replace embedded ones on TX.
+        var text = Encoding.ASCII.GetString(
+            AprsCodec.BuildPositionInfo("4903.50N/07201.75W>", "Mobile", '\\', '-'));
+        Assert.Equal("=4903.50N\\07201.75W-Mobile", text);
+    }
+
+    [Fact]
+    public void TryNormalizeUncompressed_TableBetweenLatLon_CodeAfterLon()
+    {
+        Assert.True(AprsCodec.TryNormalizeUncompressed("4903.50N/07201.75W", out var primary));
+        Assert.Equal("4903.50N/07201.75Wd", primary);
+        Assert.Equal('/', primary[8]);
+        Assert.Equal('d', primary[18]);
+
+        Assert.True(AprsCodec.TryNormalizeUncompressed(
+            "4903.50N/07201.75W>", out var forced, '\\', 's', forceSymbol: true));
+        Assert.Equal("4903.50N\\07201.75Ws", forced);
+        Assert.Equal('\\', forced[8]);
+        Assert.Equal('s', forced[18]);
+    }
+
+    [Fact]
     public void CompressedBeacon_WrappedWithEquals_PlusComment()
     {
         // Minimal compressed body: symbol table + 8 base-91 + symbol code (csT omitted).
