@@ -459,36 +459,39 @@ public sealed class MessageService
     }
 
     /// <summary>
-    /// Delete overheard messages that were never successfully iGated.
-    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>).
+    /// Delete overheard messages and beacons that were never successfully iGated.
+    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>),
+    /// nor the operator's own TX beacons (<see cref="AprsBeacon.IsOutgoing"/>).
     /// </summary>
     public int CleanupNonIgatedMessages() =>
-        CleanupMessages(m => !m.WasIgated);
+        CleanupTraffic(m => !m.WasIgated, b => !b.WasIgated);
 
     /// <summary>
-    /// Delete overheard messages that were not heard direct (empty digi path).
-    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>).
+    /// Delete overheard messages and beacons that were not heard direct (empty digi path).
+    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>),
+    /// nor the operator's own TX beacons (<see cref="AprsBeacon.IsOutgoing"/>).
     /// </summary>
     public int CleanupNotDirectlyHeardMessages() =>
-        CleanupMessages(m => !m.HeardDirect);
+        CleanupTraffic(m => !m.HeardDirect, b => !b.HeardDirect);
 
     /// <summary>
-    /// Delete all overheard messages. Never removes Direct Inbox or Outbox/Sent
-    /// (<see cref="IsRetentionProtected"/>).
+    /// Delete all overheard messages and beacons. Never removes Direct Inbox or Outbox/Sent
+    /// (<see cref="IsRetentionProtected"/>), nor the operator's own TX beacons.
     /// </summary>
     public int CleanupAllUnprotectedMessages() =>
-        CleanupMessages(_ => true);
+        CleanupTraffic(_ => true, _ => true);
 
-    private int CleanupMessages(Func<AprsMessage, bool> match)
+    private int CleanupTraffic(Func<AprsMessage, bool> matchMessage, Func<AprsBeacon, bool> matchBeacon)
     {
-        var count = RemoveMessages(m => !IsRetentionProtected(m) && match(m));
-        if (count > 0)
+        var removed = RemoveMessages(m => !IsRetentionProtected(m) && matchMessage(m));
+        removed += RemoveBeacons(b => !b.IsOutgoing && matchBeacon(b));
+        if (removed > 0)
         {
             RebuildHistoryLines();
             NotifyChanged();
             RaiseTrafficReset();
         }
-        return count;
+        return removed;
     }
 
     private int RemoveMessages(Func<AprsMessage, bool> predicate)
@@ -496,6 +499,14 @@ public sealed class MessageService
         var doomed = Messages.Where(predicate).ToList();
         foreach (var m in doomed)
             Messages.Remove(m);
+        return doomed.Count;
+    }
+
+    private int RemoveBeacons(Func<AprsBeacon, bool> predicate)
+    {
+        var doomed = Beacons.Where(predicate).ToList();
+        foreach (var b in doomed)
+            Beacons.Remove(b);
         return doomed.Count;
     }
 

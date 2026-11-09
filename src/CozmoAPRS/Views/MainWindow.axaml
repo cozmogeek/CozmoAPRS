@@ -112,7 +112,7 @@
                 <Button Content="Cleanup"
                         Command="{Binding OpenCleanupCommand}"
                         CommandParameter="{Binding #RootWindow}"
-                        ToolTip.Tip="Remove overheard traffic (keeps Direct Inbox and Outbox)" />
+                        ToolTip.Tip="Remove overheard messages and beacons (keeps Direct Inbox, Outbox, and your TX beacons)" />
                 <Button Content="APRS Config"
                         Command="{Binding OpenAprsConfigCommand}"
                         CommandParameter="{Binding #RootWindow}" />

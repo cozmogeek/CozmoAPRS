@@ -12,7 +12,7 @@ public partial class CleanupViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _status =
-        "Direct Inbox and Outbox / Sent messages are never removed by cleanup.";
+        "Direct Inbox, Outbox / Sent, and your own TX beacons are never removed by cleanup.";
 
     public CleanupViewModel(MessageService messages)
     {
@@ -24,8 +24,8 @@ public partial class CleanupViewModel : ViewModelBase
     {
         var n = _messages.CleanupNonIgatedMessages();
         Status = n == 0
-            ? "No non-igated overheard messages to remove."
-            : $"Removed {n} non-igated message(s).";
+            ? "No non-igated overheard traffic to remove."
+            : $"Removed {n} non-igated item(s).";
     }
 
     [RelayCommand]
@@ -33,8 +33,8 @@ public partial class CleanupViewModel : ViewModelBase
     {
         var n = _messages.CleanupNotDirectlyHeardMessages();
         Status = n == 0
-            ? "No digipeated-only overheard messages to remove."
-            : $"Removed {n} message(s) not heard direct.";
+            ? "No digipeated-only overheard traffic to remove."
+            : $"Removed {n} item(s) not heard direct.";
     }
 
     [RelayCommand]
@@ -43,8 +43,8 @@ public partial class CleanupViewModel : ViewModelBase
         if (owner is not null)
         {
             var confirm = new ConfirmDialogWindow(
-                "Delete all overheard messages?",
-                "This removes every message except Direct Inbox and Outbox / Sent. This cannot be undone.");
+                "Delete all overheard traffic?",
+                "This removes overheard messages and beacons. Direct Inbox, Outbox / Sent, and your own TX beacons are kept. This cannot be undone.");
             var accepted = await confirm.ShowDialog<bool>(owner);
             if (!accepted)
                 return;
@@ -52,7 +52,7 @@ public partial class CleanupViewModel : ViewModelBase
 
         var n = _messages.CleanupAllUnprotectedMessages();
         Status = n == 0
-            ? "No overheard messages to remove."
-            : $"Removed {n} overheard message(s).";
+            ? "No overheard traffic to remove."
+            : $"Removed {n} overheard item(s).";
     }
 }

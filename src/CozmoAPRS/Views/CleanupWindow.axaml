@@ -18,7 +18,7 @@
         </StackPanel>
 
         <StackPanel Spacing="12">
-            <TextBlock Text="Remove overheard traffic from the tree. Direct Inbox and Outbox / Sent are never deleted here."
+            <TextBlock Text="Remove overheard messages and beacons from the tree. Direct Inbox, Outbox / Sent, and your own TX beacons are never deleted here."
                        TextWrapping="Wrap"
                        Opacity="0.85" />
 
@@ -27,14 +27,14 @@
                     HorizontalContentAlignment="Left"
                     Padding="12,8"
                     Command="{Binding DeleteNonIgatedCommand}"
-                    ToolTip.Tip="Remove overheard messages that were never successfully forwarded to APRS-IS" />
+                    ToolTip.Tip="Remove overheard messages and beacons that were never successfully forwarded to APRS-IS" />
 
             <Button Content="Delete all messages not directly heard"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Left"
                     Padding="12,8"
                     Command="{Binding DeleteNotDirectlyHeardCommand}"
-                    ToolTip.Tip="Remove overheard messages heard only via digipeater (non-empty path)" />
+                    ToolTip.Tip="Remove overheard messages and beacons heard only via digipeater (non-empty path)" />
 
             <Button Content="Delete all"
                     HorizontalAlignment="Stretch"
@@ -42,7 +42,7 @@
                     Padding="12,8"
                     Command="{Binding DeleteAllCommand}"
                     CommandParameter="{Binding #RootCleanup}"
-                    ToolTip.Tip="Remove all overheard messages (asks for confirmation)" />
+                    ToolTip.Tip="Remove all overheard messages and beacons (asks for confirmation)" />
 
             <TextBlock Text="{Binding Status}"
                        TextWrapping="Wrap"
