@@ -423,6 +423,17 @@ public partial class MainViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task OpenCleanupAsync(Window? owner)
+    {
+        var vm = new CleanupViewModel(_services.Messages);
+        var win = new CleanupWindow { DataContext = vm };
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
+    }
+
+    [RelayCommand]
     private async Task OpenAprsConfigAsync(Window? owner)
     {
         var vm = new AprsConfigViewModel(_services.Settings);

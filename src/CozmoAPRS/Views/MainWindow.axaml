@@ -109,6 +109,10 @@
                         Command="{Binding ReplyCommand}"
                         CommandParameter="{Binding #RootWindow}" />
                 <Separator />
+                <Button Content="Cleanup"
+                        Command="{Binding OpenCleanupCommand}"
+                        CommandParameter="{Binding #RootWindow}"
+                        ToolTip.Tip="Remove overheard traffic (keeps Direct Inbox and Outbox)" />
                 <Button Content="APRS Config"
                         Command="{Binding OpenAprsConfigCommand}"
                         CommandParameter="{Binding #RootWindow}" />

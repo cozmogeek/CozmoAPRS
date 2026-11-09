@@ -458,6 +458,39 @@ public sealed class MessageService
         return doomed.Count;
     }
 
+    /// <summary>
+    /// Delete overheard messages that were never successfully iGated.
+    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>).
+    /// </summary>
+    public int CleanupNonIgatedMessages() =>
+        CleanupMessages(m => !m.WasIgated);
+
+    /// <summary>
+    /// Delete overheard messages that were not heard direct (empty digi path).
+    /// Never removes Direct Inbox or Outbox/Sent (<see cref="IsRetentionProtected"/>).
+    /// </summary>
+    public int CleanupNotDirectlyHeardMessages() =>
+        CleanupMessages(m => !m.HeardDirect);
+
+    /// <summary>
+    /// Delete all overheard messages. Never removes Direct Inbox or Outbox/Sent
+    /// (<see cref="IsRetentionProtected"/>).
+    /// </summary>
+    public int CleanupAllUnprotectedMessages() =>
+        CleanupMessages(_ => true);
+
+    private int CleanupMessages(Func<AprsMessage, bool> match)
+    {
+        var count = RemoveMessages(m => !IsRetentionProtected(m) && match(m));
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return count;
+    }
+
     private int RemoveMessages(Func<AprsMessage, bool> predicate)
     {
         var doomed = Messages.Where(predicate).ToList();
