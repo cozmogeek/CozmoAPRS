@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool _historyScrollHooked;
     private bool _suppressHistoryScrollTracking;
     private MainViewModel? _layoutVm;
+    private SelectableTextBlock? _contextCopyTarget;
 
     public MainWindow()
     {
@@ -233,16 +234,20 @@ public partial class MainWindow : Window
 
     private async void OnLogCopyClick(object? sender, RoutedEventArgs e)
     {
-        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
-        var text = !string.IsNullOrEmpty(stb.SelectedText)
-            ? stb.SelectedText
-            : stb.Inlines?.Text ?? stb.Text;
-        await CopyTextAsync(text);
+        var stb = ResolveSelectableTextTarget(sender);
+        if (stb.SelectionStart != stb.SelectionEnd)
+        {
+            stb.Copy();
+            return;
+        }
+
+        // No selection: copy the full content of the resolved target only (never a different pane).
+        await CopyTextAsync(stb.Inlines?.Text ?? stb.Text);
     }
 
     private async void OnLogCopyLineClick(object? sender, RoutedEventArgs e)
     {
-        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
+        var stb = ResolveSelectableTextTarget(sender);
         var full = stb.Inlines?.Text ?? stb.Text ?? string.Empty;
         var index = stb.SelectionStart;
         if (stb.SelectionStart != stb.SelectionEnd)
@@ -252,18 +257,70 @@ public partial class MainWindow : Window
 
     private void OnLogSelectAllClick(object? sender, RoutedEventArgs e)
     {
-        var stb = GetLogTextFromMenu(sender) ?? HistoryLogText;
+        var stb = ResolveSelectableTextTarget(sender);
         stb.Focus();
         stb.SelectAll();
     }
 
-    private static SelectableTextBlock? GetLogTextFromMenu(object? sender)
+    /// <summary>
+    /// SelectableTextBlock can paint a selection without taking keyboard focus; Ctrl+C then
+    /// hits the previously focused Log. Force focus so copy/hotkeys target this block.
+    /// </summary>
+    private void OnSelectableTextPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (sender is SelectableTextBlock stb && !stb.IsKeyboardFocusWithin)
+            stb.Focus();
+    }
+
+    private void OnSelectableTextContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _contextCopyTarget = (sender as ContextMenu)?.PlacementTarget as SelectableTextBlock;
+    }
+
+    private void OnSelectableTextContextMenuClosed(object? sender, RoutedEventArgs e)
+    {
+        // Click handlers run before Closed; clear on the next input pass so Copy still sees the target.
+        Dispatcher.UIThread.Post(() => _contextCopyTarget = null, DispatcherPriority.Input);
+    }
+
+    private SelectableTextBlock ResolveSelectableTextTarget(object? sender)
+    {
+        if (TryGetSelectableTextFromMenu(sender, out var fromMenu))
+            return fromMenu;
+
+        if (_contextCopyTarget is not null)
+            return _contextCopyTarget;
+
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (focused is SelectableTextBlock focusedStb)
+            return focusedStb;
+
+        // Context-menu click can move focus off the text block while selection remains.
+        SelectableTextBlock? logWithSelection = null;
+        foreach (var stb in this.GetVisualDescendants().OfType<SelectableTextBlock>())
+        {
+            if (stb.SelectionStart == stb.SelectionEnd)
+                continue;
+            if (!ReferenceEquals(stb, HistoryLogText))
+                return stb;
+            logWithSelection = stb;
+        }
+
+        return logWithSelection ?? HistoryLogText;
+    }
+
+    private static bool TryGetSelectableTextFromMenu(object? sender, out SelectableTextBlock stb)
+    {
+        stb = null!;
         if (sender is not MenuItem item)
-            return null;
+            return false;
 
         var menu = item.Parent as ContextMenu ?? item.FindAncestorOfType<ContextMenu>();
-        return menu?.PlacementTarget as SelectableTextBlock;
+        if (menu?.PlacementTarget is not SelectableTextBlock target)
+            return false;
+
+        stb = target;
+        return true;
     }
 
     private async Task CopyTextAsync(string? text)

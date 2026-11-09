@@ -316,10 +316,12 @@
                                                                      TextWrapping="Wrap"
                                                                      FontSize="13"
                                                                      Focusable="True"
+                                                                     PointerPressed="OnSelectableTextPointerPressed"
                                                                      DoubleTapped="OnDetailBodyDoubleTapped"
                                                                      ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
                                                     <SelectableTextBlock.ContextMenu>
-                                                        <ContextMenu>
+                                                        <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                                     Closed="OnSelectableTextContextMenuClosed">
                                                             <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
                                                             <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
                                                         </ContextMenu>
@@ -337,13 +339,15 @@
                                                              FontFamily="Consolas, Courier New, monospace"
                                                              FontSize="12"
                                                              Focusable="True"
+                                                             PointerPressed="OnSelectableTextPointerPressed"
                                                              DoubleTapped="OnDetailBodyDoubleTapped"
                                                              ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
                                             <SelectableTextBlock.ContextMenu>
-                                                <ContextMenu>
-                                                    <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
-                                                    <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
-                                                </ContextMenu>
+                                            <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                         Closed="OnSelectableTextContextMenuClosed">
+                                                <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                                <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                            </ContextMenu>
                                             </SelectableTextBlock.ContextMenu>
                                         </SelectableTextBlock>
                                     </Border>
@@ -353,10 +357,12 @@
                                                      FontFamily="Consolas, Courier New, monospace"
                                                      IsVisible="{Binding HasPlainDetail}"
                                                      Focusable="True"
+                                                     PointerPressed="OnSelectableTextPointerPressed"
                                                      DoubleTapped="OnDetailBodyDoubleTapped"
                                                      ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
                                     <SelectableTextBlock.ContextMenu>
-                                        <ContextMenu>
+                                        <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                 Closed="OnSelectableTextContextMenuClosed">
                                             <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
                                             <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
                                         </ContextMenu>
@@ -406,10 +412,12 @@
                                                  FontFamily="Consolas, Courier New, monospace"
                                                  TextWrapping="NoWrap"
                                                  Focusable="True"
+                                                 PointerPressed="OnSelectableTextPointerPressed"
                                                  DoubleTapped="OnHistoryLineDoubleTapped"
                                                  ToolTip.Tip="Drag or Shift+arrow to select across lines. Ctrl+C / right-click Copy. Double-click callsign (raw) or GPS (map).">
                                 <SelectableTextBlock.ContextMenu>
-                                    <ContextMenu>
+                                    <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                 Closed="OnSelectableTextContextMenuClosed">
                                         <MenuItem Header="Copy"
                                                   InputGesture="Ctrl+C"
                                                   Click="OnLogCopyClick" />
