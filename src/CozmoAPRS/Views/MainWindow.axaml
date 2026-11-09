@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -175,127 +175,190 @@
 
             <Grid x:Name="DetailHistorySplitGrid" Grid.Column="2">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="80" />
+                    <RowDefinition Height="*" MinHeight="120" />
                     <RowDefinition Height="5" />
                     <RowDefinition Height="180" MinHeight="100" MaxHeight="600" />
                 </Grid.RowDefinitions>
 
-                <DockPanel Grid.Row="0" Margin="12">
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="{Binding DetailTitle}"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,8"
-                               DoubleTapped="OnDetailTitleDoubleTapped"
-                               ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="Tree: double-click callsign to compose. Detail/Log: callsign → aprs.fi raw; GPS coords → aprs.fi map."
-                               Classes="muted"
-                               Margin="0,0,0,8"
-                               FontSize="12"
-                               TextWrapping="Wrap" />
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="10">
-                            <StackPanel Orientation="Horizontal"
-                                        Spacing="10"
-                                        IsVisible="{Binding HasDetailSymbol}">
-                                <Border Background="#111"
-                                        CornerRadius="4"
-                                        Padding="4"
-                                        VerticalAlignment="Center">
-                                    <Image Source="{Binding DetailSymbolImage}"
-                                           Width="32"
-                                           Height="32"
-                                           Stretch="Uniform" />
-                                </Border>
-                                <TextBlock Text="{Binding DetailSymbolCaption}"
-                                           VerticalAlignment="Center"
-                                           FontSize="13"
-                                           TextWrapping="Wrap" />
+                <DockPanel Grid.Row="0" Margin="12,12,12,0">
+                    <DockPanel DockPanel.Dock="Top"
+                               Height="220"
+                               IsVisible="{Binding HasTrafficList}">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding DetailTitle}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6"
+                                   DoubleTapped="OnDetailTitleDoubleTapped"
+                                   ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Click a column header to sort (Time defaults newest-first). Select a row for details below."
+                                   Classes="muted"
+                                   Margin="0,0,0,6"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Border Background="#161616"
+                                BorderBrush="#333"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top"
+                                      ColumnDefinitions="150,90,90,44,*,48,52"
+                                      Margin="8,4,8,4"
+                                      Background="#222">
+                                    <Button Grid.Column="0" Classes="traffic-sort" Content="Time"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Time"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="1" Classes="traffic-sort" Content="From"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="From"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="2" Classes="traffic-sort" Content="To"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="To"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="3" Classes="traffic-sort" Content="Dir"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Dir"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="4" Classes="traffic-sort" Content="Body"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Body"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="5" Classes="traffic-sort" Content="RF"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Direct"
+                                            ToolTip.Tip="Heard direct"
+                                            HorizontalContentAlignment="Center" />
+                                    <Button Grid.Column="6" Classes="traffic-sort" Content="iG"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="iGated"
+                                            ToolTip.Tip="iGated"
+                                            HorizontalContentAlignment="Center" />
+                                </Grid>
+                                <ListBox ItemsSource="{Binding TrafficListItems}"
+                                         SelectedItem="{Binding SelectedTrafficItem}"
+                                         Background="Transparent"
+                                         BorderThickness="0">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TrafficListItemViewModel">
+                                            <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0,1">
+                                                <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
+                                                           FontFamily="Consolas, Courier New, monospace" FontSize="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding From}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding To}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="12" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Body}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Direct}" FontSize="12" HorizontalAlignment="Center" />
+                                                <TextBlock Grid.Column="6" Text="{Binding Igated}" FontSize="12" HorizontalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
+
+                    <Border DockPanel.Dock="Top"
+                            Height="5"
+                            Background="#333"
+                            Margin="0,4"
+                            IsVisible="{Binding HasTrafficList}" />
+
+                    <DockPanel Margin="0,4,0,0">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding DetailTitle}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,8"
+                                   IsVisible="{Binding HasNoTrafficList}"
+                                   DoubleTapped="OnDetailTitleDoubleTapped"
+                                   ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Select a callsign or From/To entry in the traffic tree."
+                                   Classes="muted"
+                                   Margin="0,0,0,8"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasNoTrafficList}" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="10"
+                                            IsVisible="{Binding HasDetailSymbol}">
+                                    <Border Background="#111"
+                                            CornerRadius="4"
+                                            Padding="4"
+                                            VerticalAlignment="Center">
+                                        <Image Source="{Binding DetailSymbolImage}"
+                                               Width="32"
+                                               Height="32"
+                                               Stretch="Uniform" />
+                                    </Border>
+                                    <TextBlock Text="{Binding DetailSymbolCaption}"
+                                               VerticalAlignment="Center"
+                                               FontSize="13"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding DetailFields}"
+                                              IsVisible="{Binding HasStructuredDetail}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="88,*" Margin="0,0,0,4">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Label}"
+                                                           Opacity="0.65"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Top" />
+                                                <SelectableTextBlock Grid.Column="1"
+                                                                     Text="{Binding Value}"
+                                                                     TextWrapping="Wrap"
+                                                                     FontSize="13"
+                                                                     Focusable="True"
+                                                                     DoubleTapped="OnDetailBodyDoubleTapped"
+                                                                     ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                                    <SelectableTextBlock.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                                            <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                                        </ContextMenu>
+                                                    </SelectableTextBlock.ContextMenu>
+                                                </SelectableTextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Spacing="4" IsVisible="{Binding HasStructuredDetail}">
+                                    <TextBlock Text="Raw" Opacity="0.65" FontSize="12" FontWeight="SemiBold" />
+                                    <Border Background="#222" CornerRadius="4" Padding="8">
+                                        <SelectableTextBlock Text="{Binding DetailRaw}"
+                                                             TextWrapping="Wrap"
+                                                             FontFamily="Consolas, Courier New, monospace"
+                                                             FontSize="12"
+                                                             Focusable="True"
+                                                             DoubleTapped="OnDetailBodyDoubleTapped"
+                                                             ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                            <SelectableTextBlock.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                                    <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                                </ContextMenu>
+                                            </SelectableTextBlock.ContextMenu>
+                                        </SelectableTextBlock>
+                                    </Border>
+                                </StackPanel>
+                                <SelectableTextBlock Text="{Binding DetailBody}"
+                                                     TextWrapping="Wrap"
+                                                     FontFamily="Consolas, Courier New, monospace"
+                                                     IsVisible="{Binding HasPlainDetail}"
+                                                     Focusable="True"
+                                                     DoubleTapped="OnDetailBodyDoubleTapped"
+                                                     ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                    <SelectableTextBlock.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                            <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                        </ContextMenu>
+                                    </SelectableTextBlock.ContextMenu>
+                                </SelectableTextBlock>
                             </StackPanel>
-
-                            <!-- Structured fields for a single message / beacon -->
-                            <ItemsControl ItemsSource="{Binding DetailFields}"
-                                          IsVisible="{Binding HasStructuredDetail}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid ColumnDefinitions="88,*" Margin="0,0,0,4">
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding Label}"
-                                                       Opacity="0.65"
-                                                       FontSize="12"
-                                                       VerticalAlignment="Top" />
-                                            <SelectableTextBlock Grid.Column="1"
-                                                                 Text="{Binding Value}"
-                                                                 TextWrapping="Wrap"
-                                                                 FontSize="13"
-                                                                 Focusable="True"
-                                                                 DoubleTapped="OnDetailBodyDoubleTapped"
-                                                                 ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
-                                                <SelectableTextBlock.ContextMenu>
-                                                    <ContextMenu>
-                                                        <MenuItem Header="Copy"
-                                                                  InputGesture="Ctrl+C"
-                                                                  Click="OnLogCopyClick" />
-                                                        <MenuItem Header="Copy line"
-                                                                  Click="OnLogCopyLineClick" />
-                                                    </ContextMenu>
-                                                </SelectableTextBlock.ContextMenu>
-                                            </SelectableTextBlock>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <StackPanel Spacing="4" IsVisible="{Binding HasStructuredDetail}">
-                                <TextBlock Text="Raw"
-                                           Opacity="0.65"
-                                           FontSize="12"
-                                           FontWeight="SemiBold" />
-                                <Border Background="#222"
-                                        CornerRadius="4"
-                                        Padding="8">
-                                    <SelectableTextBlock Text="{Binding DetailRaw}"
-                                                         TextWrapping="Wrap"
-                                                         FontFamily="Consolas, Courier New, monospace"
-                                                         FontSize="12"
-                                                         Focusable="True"
-                                                         DoubleTapped="OnDetailBodyDoubleTapped"
-                                                         ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
-                                        <SelectableTextBlock.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="Copy"
-                                                          InputGesture="Ctrl+C"
-                                                          Click="OnLogCopyClick" />
-                                                <MenuItem Header="Copy line"
-                                                          Click="OnLogCopyLineClick" />
-                                            </ContextMenu>
-                                        </SelectableTextBlock.ContextMenu>
-                                    </SelectableTextBlock>
-                                </Border>
-                            </StackPanel>
-
-                            <!-- Thread / folder summaries -->
-                            <SelectableTextBlock Text="{Binding DetailBody}"
-                                                 TextWrapping="Wrap"
-                                                 FontFamily="Consolas, Courier New, monospace"
-                                                 IsVisible="{Binding HasPlainDetail}"
-                                                 Focusable="True"
-                                                 DoubleTapped="OnDetailBodyDoubleTapped"
-                                                 ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
-                                <SelectableTextBlock.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Copy"
-                                                  InputGesture="Ctrl+C"
-                                                  Click="OnLogCopyClick" />
-                                        <MenuItem Header="Copy line"
-                                                  Click="OnLogCopyLineClick" />
-                                    </ContextMenu>
-                                </SelectableTextBlock.ContextMenu>
-                            </SelectableTextBlock>
-                        </StackPanel>
-                    </ScrollViewer>
+                        </ScrollViewer>
+                    </DockPanel>
                 </DockPanel>
 
                 <GridSplitter Grid.Row="1"
@@ -315,7 +378,7 @@
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                 <TextBlock Text="Log (UTC)"
                                            FontWeight="SemiBold" />
-                                <TextBlock Text="Newest 500 lines. Multi-line select — drag / Shift+arrows, Ctrl+C or right-click Copy. Double-click callsign → raw; GPS → map."
+                                <TextBlock Text="Newest 500 lines. Multi-line select - drag / Shift+arrows, Ctrl+C or right-click Copy. Double-click callsign -> raw; GPS -> map."
                                            Classes="muted"
                                            FontSize="11"
                                            Margin="0,2,0,0"

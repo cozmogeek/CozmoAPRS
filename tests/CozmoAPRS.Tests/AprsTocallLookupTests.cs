@@ -60,7 +60,8 @@ public class AprsPacketDetailTests
         };
 
         var fields = AprsPacketDetail.BuildBeaconFields(beacon);
-        Assert.Contains(fields, f => f.Label == "Location" && f.Value == "4903.50N/07201.75W-");
+        Assert.Contains(fields, f => f.Label == "Lat" && f.Value.Contains("4903.50N", StringComparison.Ordinal));
+        Assert.Contains(fields, f => f.Label == "Lon" && f.Value.Contains("07201.75W", StringComparison.Ordinal));
         Assert.Contains(fields, f => f.Label == "Comment" && f.Value == "CozmoAPRS");
         Assert.Contains(fields, f => f.Label == "App ID" && f.Value.Contains("Generic APRS", StringComparison.Ordinal));
     }

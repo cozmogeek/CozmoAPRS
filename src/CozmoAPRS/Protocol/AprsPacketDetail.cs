@@ -35,7 +35,31 @@ public static class AprsPacketDetail
         };
 
         if (AprsPositionDecoder.TryDecodeBeacon(beacon, out var pos) && pos is not null)
+        {
+            // Prefer decoded comment; fall back to beacon Comment when Location alone was decoded.
+            if (string.IsNullOrWhiteSpace(pos.Comment))
+            {
+                var fallback = ExtractBeaconComment(beacon);
+                if (!string.IsNullOrWhiteSpace(fallback))
+                {
+                    pos = new AprsPositionReport
+                    {
+                        Format = pos.Format,
+                        Latitude = pos.Latitude,
+                        Longitude = pos.Longitude,
+                        SymbolTable = pos.SymbolTable,
+                        SymbolCode = pos.SymbolCode,
+                        CourseDegrees = pos.CourseDegrees,
+                        SpeedKnots = pos.SpeedKnots,
+                        AltitudeFeet = pos.AltitudeFeet,
+                        Comment = fallback,
+                        MicEMessageType = pos.MicEMessageType
+                    };
+                }
+            }
+
             AddPositionFields(fields, pos);
+        }
         else
         {
             var location = beacon.Location?.Trim();

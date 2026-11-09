@@ -16,6 +16,19 @@ public sealed class AppServices : IAsyncDisposable
         Messages = new MessageService(Settings, Tnc, AprsIs);
     }
 
+    /// <summary>Test / custom composition (pre-built messaging stack).</summary>
+    public AppServices(
+        SettingsService settings,
+        IKissTncService tnc,
+        IAprsIsService aprsIs,
+        MessageService messages)
+    {
+        Settings = settings;
+        Tnc = tnc;
+        AprsIs = aprsIs;
+        Messages = messages;
+    }
+
     public async Task StartAsync()
     {
         Messages.AppendSessionStarted();
