@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using CozmoAPRS.Models;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Services;
@@ -96,7 +97,7 @@ public sealed class AprsIsService : IAprsIsService
             CancelPendingReconnect();
             _ = DisconnectAsync();
         }
-        else if (_settings.Current.AprsIs.ConnectAutomatically)
+        else if (_settings.Current.AprsIs.ConnectAutomatically && CanAttemptConnect(out _))
             _ = ConnectAsync();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -106,21 +107,16 @@ public sealed class AprsIsService : IAprsIsService
         if (!IsEnabled)
             return;
 
-        var cfg = _settings.Current.AprsIs;
-        var callsign = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(callsign))
+        if (!CanAttemptConnect(out var reason))
         {
             State = ConnectionState.Disconnected;
-            RaiseError("APRS-IS: set your callsign in APRS Config before connecting.");
+            if (!string.IsNullOrWhiteSpace(reason))
+                RaiseError(reason);
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(cfg.Passcode))
-        {
-            State = ConnectionState.Disconnected;
-            RaiseError("APRS-IS: passcode is required (login will be rejected without it).");
-            return;
-        }
+        var cfg = _settings.Current.AprsIs;
+        var callsign = _settings.Current.Aprs.Callsign.Trim().ToUpperInvariant();
 
         // Tear down without CancelPendingReconnect — auto-reconnect calls us with its CTS.
         await TeardownSessionAsync(logDisconnect: false, reason: null).ConfigureAwait(false);
@@ -406,9 +402,32 @@ public sealed class AprsIsService : IAprsIsService
         return $"server closed the connection (TCP EOF; {age}{uptime}; last line: {last})";
     }
 
+    /// <summary>
+    /// Whether ConnectAsync may open a TCP session (enabled + usable callsign + passcode).
+    /// </summary>
+    public bool CanAttemptConnect(out string? reason)
+    {
+        reason = null;
+        if (!AprsSettings.IsUsableStationCallsign(_settings.Current.Aprs.Callsign))
+        {
+            reason = "APRS-IS: set a real callsign in APRS Config before connecting (not blank or N0CALL).";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(_settings.Current.AprsIs.Passcode))
+        {
+            reason = "APRS-IS: passcode is required (login will be rejected without it).";
+            return false;
+        }
+
+        return true;
+    }
+
     private void ScheduleReconnect()
     {
         if (!IsEnabled || _loginRejected || !_settings.Current.AprsIs.ConnectAutomatically)
+            return;
+        if (!CanAttemptConnect(out _))
             return;
 
         CancelPendingReconnect();
@@ -439,7 +458,8 @@ public sealed class AprsIsService : IAprsIsService
                 return;
             if (!IsEnabled || _loginRejected ||
                 !_settings.Current.AprsIs.ConnectAutomatically ||
-                State != ConnectionState.Disconnected)
+                State != ConnectionState.Disconnected ||
+                !CanAttemptConnect(out _))
                 return;
 
             await ConnectAsync(cancellationToken).ConfigureAwait(false);

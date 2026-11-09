@@ -48,6 +48,28 @@ public sealed class AprsSettings
     [JsonIgnore]
     public bool CanTransmit => !string.IsNullOrWhiteSpace(Callsign);
 
+    /// <summary>
+    /// True when <see cref="Callsign"/> is a real station identity (not blank or the
+    /// <c>N0CALL</c> placeholder, with or without SSID).
+    /// </summary>
+    [JsonIgnore]
+    public bool HasUsableCallsign => IsUsableStationCallsign(Callsign);
+
+    /// <summary>
+    /// Station callsign suitable for APRS-IS login / RF identity — rejects blank and
+    /// the <c>N0CALL</c> placeholder (any SSID).
+    /// </summary>
+    public static bool IsUsableStationCallsign(string? callsign)
+    {
+        if (string.IsNullOrWhiteSpace(callsign))
+            return false;
+
+        var trimmed = callsign.Trim().ToUpperInvariant();
+        var dash = trimmed.IndexOf('-');
+        var baseCall = dash > 0 ? trimmed[..dash] : trimmed;
+        return !string.Equals(baseCall, "N0CALL", StringComparison.Ordinal);
+    }
+
     public char ResolveSymbolTable()
     {
         var t = (SymbolTable ?? string.Empty).Trim();

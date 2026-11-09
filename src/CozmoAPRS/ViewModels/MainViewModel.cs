@@ -370,10 +370,11 @@ public partial class MainViewModel : ViewModelBase
                     .ToList(),
             "thread" =>
                 _services.Messages.Messages
-                    .Where(m => string.Equals(
-                        AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
-                        node.Callsign ?? ThreadKeyFromStable(node.StableKey),
-                        StringComparison.OrdinalIgnoreCase))
+                    .Where(m => !m.IsOutgoing &&
+                                string.Equals(
+                                    AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
+                                    node.Callsign ?? ThreadKeyFromStable(node.StableKey),
+                                    StringComparison.OrdinalIgnoreCase))
                     .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
@@ -393,17 +394,27 @@ public partial class MainViewModel : ViewModelBase
         };
     }
 
+    /// <summary>
+    /// Direct Inbox conversation = messages addressed to us from <paramref name="other"/> only.
+    /// Own TX belongs in Outbox; RF echoes of our own packets stay in overheard Messages.
+    /// </summary>
     private static bool IsDirectConversationMessage(AprsMessage m, string myCall, string other)
     {
-        if (string.IsNullOrEmpty(myCall))
+        if (string.IsNullOrEmpty(myCall) || m.IsOutgoing)
             return false;
-        var toMe = string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase);
-        var fromMe = m.IsOutgoing &&
-                     string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-                     string.Equals(m.ToCallsign, other, StringComparison.OrdinalIgnoreCase);
-        return toMe || fromMe;
+        // Never treat our own station as the Direct Inbox peer (digipeated echoes of own TX).
+        if (string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True when a message belongs under Direct Inbox (addressed to us, not our own TX/echo).</summary>
+    private static bool IsDirectInboxMessage(AprsMessage m, string myCall) =>
+        !string.IsNullOrEmpty(myCall) &&
+        !m.IsOutgoing &&
+        !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase);
 
     private static string ThreadKeyFromStable(string stableKey) =>
         stableKey.StartsWith("thread|", StringComparison.Ordinal)
@@ -547,7 +558,14 @@ public partial class MainViewModel : ViewModelBase
             LoadTrafficListForNode(node);
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// Disconnect always allowed; connect only with a usable callsign (not blank / N0CALL).
+    /// </summary>
+    public bool CanToggleAprsIs =>
+        _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting ||
+        Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign);
+
+    [RelayCommand(CanExecute = nameof(CanToggleAprsIs))]
     private async Task ToggleAprsIsAsync()
     {
         if (_services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting)
@@ -557,6 +575,15 @@ public partial class MainViewModel : ViewModelBase
         }
         else
         {
+            if (!_services.AprsIs.CanAttemptConnect(out var reason))
+            {
+                ClearStructuredDetail();
+                DetailTitle = "APRS-IS";
+                DetailBody = reason ?? "Set a real callsign in APRS Config before connecting.";
+                RefreshConnectionStatus();
+                return;
+            }
+
             _services.AprsIs.SetEnabled(true);
             await _services.AprsIs.ConnectAsync();
         }
@@ -698,7 +725,20 @@ public partial class MainViewModel : ViewModelBase
             await win.ShowDialog(owner);
         else
             win.Show();
+
+        // Callsign may have become usable (or placeholder) — refresh connect affordance.
+        OnPropertyChanged(nameof(CanToggleAprsIs));
+        ToggleAprsIsCommand.NotifyCanExecuteChanged();
+
+        if (!Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign) &&
+            _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting)
+        {
+            _services.AprsIs.SetEnabled(false);
+            _ = _services.AprsIs.DisconnectAsync();
+        }
+
         RebuildTree();
+        RefreshConnectionStatus();
     }
 
     [RelayCommand]
@@ -780,6 +820,8 @@ public partial class MainViewModel : ViewModelBase
         TncState = _services.Tnc.State;
         TncStatusText = _services.Tnc.StatusText;
         TncBrush = BrushForTncState(TncState);
+        OnPropertyChanged(nameof(CanToggleAprsIs));
+        ToggleAprsIsCommand.NotifyCanExecuteChanged();
     }
 
     private void UpsertTrafficItem(object item)
@@ -815,16 +857,22 @@ public partial class MainViewModel : ViewModelBase
         if (!PassesDirectPacketFilter(onlyDirect, message.IsOutgoing, message.HeardDirect))
             return;
 
-        var isDirect = !string.IsNullOrEmpty(myCall) &&
-                       (string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
-                        (message.IsOutgoing &&
-                         string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase)));
-
-        if (isDirect)
+        if (message.IsOutgoing)
         {
-            var other = string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase)
-                ? message.FromCallsign.ToUpperInvariant()
-                : message.ToCallsign.ToUpperInvariant();
+            // Own Sent → Outbox only (never Direct Inbox).
+            var to = message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _outboxRoot,
+                nodeKind: "outbox-call",
+                displayKey: to,
+                stableKey: $"outbox-call|{to}",
+                callsign: to,
+                messages: OutboxMessages(to),
+                symbolCallsign: to);
+        }
+        else if (IsDirectInboxMessage(message, myCall))
+        {
+            var other = message.FromCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
                 _directInbox,
                 nodeKind: "direct",
@@ -836,6 +884,7 @@ public partial class MainViewModel : ViewModelBase
         }
         else
         {
+            // Overheard (incl. RF echoes of our own TX) → Messages tree.
             var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
             var threadMessages = ThreadMessages(threadKey).ToList();
             var symbolCall = threadMessages
@@ -850,19 +899,6 @@ public partial class MainViewModel : ViewModelBase
                 callsign: threadKey,
                 messages: threadMessages,
                 symbolCallsign: symbolCall);
-        }
-
-        if (message.IsOutgoing)
-        {
-            var to = message.ToCallsign.ToUpperInvariant();
-            UpsertMessageFolderNode(
-                _outboxRoot,
-                nodeKind: "outbox-call",
-                displayKey: to,
-                stableKey: $"outbox-call|{to}",
-                callsign: to,
-                messages: OutboxMessages(to),
-                symbolCallsign: to);
         }
 
         UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
@@ -885,16 +921,21 @@ public partial class MainViewModel : ViewModelBase
     {
         var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
 
-        var isDirect = !string.IsNullOrEmpty(myCall) &&
-                       (string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
-                        (message.IsOutgoing &&
-                         string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase)));
-
-        if (isDirect)
+        if (message.IsOutgoing)
         {
-            var other = string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase)
-                ? message.FromCallsign.ToUpperInvariant()
-                : message.ToCallsign.ToUpperInvariant();
+            var to = message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _outboxRoot,
+                nodeKind: "outbox-call",
+                displayKey: to,
+                stableKey: $"outbox-call|{to}",
+                callsign: to,
+                messages: OutboxMessages(to),
+                symbolCallsign: to);
+        }
+        else if (IsDirectInboxMessage(message, myCall))
+        {
+            var other = message.FromCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
                 _directInbox,
                 nodeKind: "direct",
@@ -922,19 +963,6 @@ public partial class MainViewModel : ViewModelBase
                 symbolCallsign: symbolCall);
         }
 
-        if (message.IsOutgoing)
-        {
-            var to = message.ToCallsign.ToUpperInvariant();
-            UpsertMessageFolderNode(
-                _outboxRoot,
-                nodeKind: "outbox-call",
-                displayKey: to,
-                stableKey: $"outbox-call|{to}",
-                callsign: to,
-                messages: OutboxMessages(to),
-                symbolCallsign: to);
-        }
-
         RemoveTrafficListPayload(message);
     }
 
@@ -953,10 +981,11 @@ public partial class MainViewModel : ViewModelBase
 
     private IEnumerable<AprsMessage> ThreadMessages(string threadKey) =>
         _services.Messages.Messages
-            .Where(m => string.Equals(
-                AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
-                threadKey,
-                StringComparison.OrdinalIgnoreCase))
+            .Where(m => !m.IsOutgoing &&
+                        string.Equals(
+                            AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
+                            threadKey,
+                            StringComparison.OrdinalIgnoreCase))
             .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
 
     private IEnumerable<AprsMessage> OutboxMessages(string toCallsign) =>
@@ -1150,6 +1179,7 @@ public partial class MainViewModel : ViewModelBase
             ("direct", AprsMessage m) when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 IsDirectConversationMessage(m, myCall, node.Callsign!),
             ("thread", AprsMessage m) =>
+                !m.IsOutgoing &&
                 string.Equals(
                     AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                     node.Callsign ?? ThreadKeyFromStable(node.StableKey),
@@ -1226,16 +1256,9 @@ public partial class MainViewModel : ViewModelBase
         var onlyDirect = OnlyShowDirectPackets;
 
         var direct = _services.Messages.Messages
-            .Where(m => !string.IsNullOrEmpty(myCall) &&
-                        (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
-                         (m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .Where(m => IsDirectInboxMessage(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
-            .GroupBy(m =>
-            {
-                if (string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase))
-                    return m.FromCallsign.ToUpperInvariant();
-                return m.ToCallsign.ToUpperInvariant();
-            })
+            .GroupBy(m => m.FromCallsign.ToUpperInvariant())
             .OrderBy(g => g.Key);
 
         foreach (var group in direct)
@@ -1257,10 +1280,9 @@ public partial class MainViewModel : ViewModelBase
             });
         }
 
+        // Overheard Messages: everything that is not Direct Inbox and not Outbox/Sent.
         var overheard = _services.Messages.Messages
-            .Where(m => string.IsNullOrEmpty(myCall) ||
-                        (!string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-                         !(m.IsOutgoing && string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))))
+            .Where(m => !m.IsOutgoing && !IsDirectInboxMessage(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .GroupBy(m => AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign))
             .OrderBy(g => g.Key);

@@ -62,15 +62,19 @@ public class MessageDeleteTests
 
             Assert.Equal(3, messages.Messages.Count);
             var removed = messages.DeleteDirectConversation("W1AW");
-            Assert.Equal(2, removed);
-            Assert.Single(messages.Messages);
-            Assert.Equal("RS0ISS", messages.Messages[0].FromCallsign);
-            Assert.DoesNotContain(messages.HistoryLines, l => l.Text.Contains("W1AW", StringComparison.Ordinal));
+            // Only the inbound Direct Inbox message is removed; Outbox Sent stays.
+            Assert.Equal(1, removed);
+            Assert.Equal(2, messages.Messages.Count);
+            Assert.Contains(messages.Messages, m => m.IsOutgoing && m.Body == "Hello");
+            Assert.Contains(messages.Messages, m => m.FromCallsign == "RS0ISS");
+            Assert.DoesNotContain(messages.HistoryLines, l =>
+                l.Text.Contains("W1AW > N0CALL", StringComparison.Ordinal));
 
             messages.SaveToDisk();
             var reloaded = store.Load();
-            Assert.Single(reloaded.Messages);
-            Assert.Equal("Keep me", reloaded.Messages[0].Body);
+            Assert.Equal(2, reloaded.Messages.Count);
+            Assert.Contains(reloaded.Messages, m => m.Body == "Keep me");
+            Assert.Contains(reloaded.Messages, m => m.Body == "Hello" && m.IsOutgoing);
         }
         finally
         {

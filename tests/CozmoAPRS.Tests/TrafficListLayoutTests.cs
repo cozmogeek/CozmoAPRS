@@ -57,13 +57,93 @@ public class TrafficListLayoutTests
             var w1aw = direct.Children.First(c => c.Callsign == "W1AW");
             vm.SelectedNode = w1aw;
             Assert.True(vm.HasTrafficList);
-            Assert.Equal(2, vm.TrafficListItems.Count);
-            // Newest first by default.
+            // Direct Inbox is RX-only; own Sent lives under Outbox.
+            Assert.Single(vm.TrafficListItems);
+            Assert.Equal("Hi", ((AprsMessage)vm.TrafficListItems[0].Payload).Body);
+
+            var outbox = vm.RootNodes.First(n => n.Title == "Outbox");
+            var outboxW1aw = outbox.Children.Single(c => c.Callsign == "W1AW");
+            vm.SelectedNode = outboxW1aw;
+            Assert.Single(vm.TrafficListItems);
             Assert.Equal("Hello", ((AprsMessage)vm.TrafficListItems[0].Payload).Body);
 
-            vm.SelectedTrafficItem = vm.TrafficListItems.First(r => r.Body == "Hi");
+            vm.SelectedTrafficItem = vm.TrafficListItems[0];
             Assert.True(vm.HasStructuredDetail);
-            Assert.Contains(vm.DetailFields, f => f.Label == "Message" && f.Value == "Hi");
+            Assert.Contains(vm.DetailFields, f => f.Label == "Message" && f.Value == "Hello");
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void OwnSentAndOwnEcho_NeverAppearInDirectInbox()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-outbox-only-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "KM7DOS",
+                        ToCallsign = "W1AW",
+                        Body = "Sent",
+                        IsOutgoing = true,
+                        MessageId = "01",
+                        TimestampUtc = DateTimeOffset.Parse("2026-11-05T12:00:00Z")
+                    },
+                    // Digipeated RF echo of our own TX — heard traffic, not Direct Inbox.
+                    new AprsMessage
+                    {
+                        FromCallsign = "KM7DOS",
+                        ToCallsign = "W1AW",
+                        Body = "Sent",
+                        IsOutgoing = false,
+                        MessageId = "01",
+                        HeardDirect = false,
+                        DigipeaterPath = "WIDE1-1*",
+                        TimestampUtc = DateTimeOffset.Parse("2026-11-05T12:00:05Z")
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "W1AW",
+                        ToCallsign = "KM7DOS",
+                        Body = "Reply",
+                        IsOutgoing = false,
+                        HeardDirect = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-11-05T12:01:00Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "KM7DOS";
+            var tnc = new KissTncService(settings);
+            var aprsIs = new AprsIsService(settings);
+            var messages = new MessageService(settings, tnc, aprsIs, store);
+            var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
+
+            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            Assert.Single(direct.Children);
+            Assert.Equal("W1AW", direct.Children[0].Callsign);
+            vm.SelectedNode = direct.Children[0];
+            Assert.Single(vm.TrafficListItems);
+            Assert.Equal("Reply", ((AprsMessage)vm.TrafficListItems[0].Payload).Body);
+
+            var outbox = vm.RootNodes.First(n => n.Title == "Outbox");
+            Assert.Contains(outbox.Children, c => c.Callsign == "W1AW");
+
+            var overheard = vm.RootNodes.First(n => n.Title == "Messages");
+            Assert.Contains(overheard.Children, c =>
+                c.Callsign is not null &&
+                c.Callsign.Contains("KM7DOS", StringComparison.OrdinalIgnoreCase) &&
+                c.Callsign.Contains("W1AW", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {

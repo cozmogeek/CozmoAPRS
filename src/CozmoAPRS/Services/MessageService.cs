@@ -401,19 +401,24 @@ public sealed class MessageService
         return true;
     }
 
-    /// <summary>Delete all messages in a Direct Inbox conversation with the other callsign.</summary>
+    /// <summary>
+    /// Delete Direct Inbox messages from <paramref name="otherCallsign"/> addressed to us.
+    /// Own Sent stay in Outbox and are not removed here.
+    /// </summary>
     public int DeleteDirectConversation(string otherCallsign)
     {
         var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
         otherCallsign = otherCallsign.Trim().ToUpperInvariant();
         var count = RemoveMessages(m =>
         {
+            if (m.IsOutgoing)
+                return false;
             if (string.IsNullOrEmpty(myCall))
-                return CallsignsMatch(m.FromCallsign, otherCallsign) || CallsignsMatch(m.ToCallsign, otherCallsign);
+                return CallsignsMatch(m.FromCallsign, otherCallsign);
 
-            var toMe = CallsignsMatch(m.ToCallsign, myCall) && CallsignsMatch(m.FromCallsign, otherCallsign);
-            var fromMe = m.IsOutgoing && CallsignsMatch(m.FromCallsign, myCall) && CallsignsMatch(m.ToCallsign, otherCallsign);
-            return toMe || fromMe;
+            return CallsignsMatch(m.ToCallsign, myCall) &&
+                   CallsignsMatch(m.FromCallsign, otherCallsign) &&
+                   !CallsignsMatch(m.FromCallsign, myCall);
         });
         if (count > 0)
         {
@@ -424,10 +429,14 @@ public sealed class MessageService
         return count;
     }
 
-    /// <summary>Delete all overheard messages for a thread key ("CALLA & CALLB").</summary>
+    /// <summary>
+    /// Delete overheard Messages-tree traffic for a thread key ("CALLA & CALLB").
+    /// Does not remove Outbox/Sent (<see cref="AprsMessage.IsOutgoing"/>).
+    /// </summary>
     public int DeleteThread(string threadKey)
     {
         var count = RemoveMessages(m =>
+            !m.IsOutgoing &&
             string.Equals(AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign), threadKey, StringComparison.OrdinalIgnoreCase));
         if (count > 0)
         {

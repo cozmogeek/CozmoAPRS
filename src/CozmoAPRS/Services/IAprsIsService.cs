@@ -35,6 +35,11 @@ public interface IAprsIsService : IAsyncDisposable
     Task DisconnectAsync();
 
     /// <summary>
+    /// Whether a connect may be attempted (usable station callsign + passcode present).
+    /// </summary>
+    bool CanAttemptConnect(out string? reason);
+
+    /// <summary>
     /// Forward a packet that was heard over RF (TNC) to APRS-IS when Enable RF to iGate is on.
     /// Must not be used for the user's own local TX path.
     /// </summary>

@@ -55,7 +55,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="10" Grid.Column="0">
                     <Button Classes="status-light"
                             Command="{Binding ToggleAprsIsCommand}"
-                            ToolTip.Tip="Click to enable/disable APRS-IS">
+                            ToolTip.Tip="Click to enable/disable APRS-IS (requires a real callsign, not blank or N0CALL)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse Width="12" Height="12"
                                      Fill="{Binding AprsIsBrush}"
