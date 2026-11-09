@@ -368,11 +368,13 @@ public sealed class MessageService
             if (match is null)
                 return false;
             Messages.Remove(match);
+            message = match;
         }
 
         RebuildHistoryLines();
         NotifyChanged();
-        RaiseTrafficReset();
+        if (!_loading)
+            ItemRemoved?.Invoke(this, message);
         return true;
     }
 
@@ -385,11 +387,13 @@ public sealed class MessageService
             if (match is null)
                 return false;
             Beacons.Remove(match);
+            beacon = match;
         }
 
         RebuildHistoryLines();
         NotifyChanged();
-        RaiseTrafficReset();
+        if (!_loading)
+            ItemRemoved?.Invoke(this, beacon);
         return true;
     }
 

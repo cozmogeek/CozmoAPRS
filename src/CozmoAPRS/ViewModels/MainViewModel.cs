@@ -613,23 +613,16 @@ public partial class MainViewModel : ViewModelBase
     private void DeleteSelected()
     {
         // Prefer deleting the highlighted list row when a conversation is open.
+        // ItemRemoved updates the tree/list incrementally.
         if (SelectedTrafficItem?.Payload is AprsMessage listMsg)
         {
-            if (_services.Messages.DeleteMessage(listMsg))
-            {
-                RebuildTree();
-                RefreshTrafficListIfSelected();
-            }
+            _services.Messages.DeleteMessage(listMsg);
             return;
         }
 
         if (SelectedTrafficItem?.Payload is AprsBeacon listBeacon)
         {
-            if (_services.Messages.DeleteBeacon(listBeacon))
-            {
-                RebuildTree();
-                RefreshTrafficListIfSelected();
-            }
+            _services.Messages.DeleteBeacon(listBeacon);
             return;
         }
 
@@ -644,7 +637,7 @@ public partial class MainViewModel : ViewModelBase
                 deleted = _services.Messages.DeleteDirectConversation(node.Callsign!) > 0;
                 break;
             case "thread":
-                deleted = _services.Messages.DeleteThread(node.Title) > 0;
+                deleted = _services.Messages.DeleteThread(node.Callsign ?? ThreadKeyFromStable(node.StableKey)) > 0;
                 break;
             case "outbox-call" when !string.IsNullOrWhiteSpace(node.Callsign):
                 deleted = _services.Messages.DeleteOutboxForCallsign(node.Callsign!) > 0;
@@ -814,27 +807,400 @@ public partial class MainViewModel : ViewModelBase
 
     private void UpsertMessage(AprsMessage message)
     {
-        // Flat tree: keep callsign/thread folders in sync via full rebuild (cheap vs nested leaves).
-        RebuildTree();
-        RefreshTrafficListIfSelected();
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        var onlyDirect = OnlyShowDirectPackets;
+        if (!PassesDirectPacketFilter(onlyDirect, message.IsOutgoing, message.HeardDirect))
+            return;
+
+        var isDirect = !string.IsNullOrEmpty(myCall) &&
+                       (string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+                        (message.IsOutgoing &&
+                         string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase)));
+
+        if (isDirect)
+        {
+            var other = string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase)
+                ? message.FromCallsign.ToUpperInvariant()
+                : message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _directInbox,
+                nodeKind: "direct",
+                displayKey: other,
+                stableKey: $"direct|{other}",
+                callsign: other,
+                messages: DirectConversationMessages(myCall, other),
+                symbolCallsign: other);
+        }
+        else
+        {
+            var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
+            var threadMessages = ThreadMessages(threadKey).ToList();
+            var symbolCall = threadMessages
+                .OrderByDescending(m => m.TimestampUtc)
+                .Select(m => m.FromCallsign)
+                .FirstOrDefault();
+            UpsertMessageFolderNode(
+                _messagesRoot,
+                nodeKind: "thread",
+                displayKey: threadKey,
+                stableKey: $"thread|{threadKey}",
+                callsign: threadKey,
+                messages: threadMessages,
+                symbolCallsign: symbolCall);
+        }
+
+        if (message.IsOutgoing)
+        {
+            var to = message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _outboxRoot,
+                nodeKind: "outbox-call",
+                displayKey: to,
+                stableKey: $"outbox-call|{to}",
+                callsign: to,
+                messages: OutboxMessages(to),
+                symbolCallsign: to);
+        }
+
+        UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
     }
 
     private void UpsertBeacon(AprsBeacon beacon)
     {
-        RebuildTree();
-        RefreshTrafficListIfSelected();
+        var onlyDirect = OnlyShowDirectPackets;
+        if (!PassesDirectPacketFilter(onlyDirect, beacon.IsOutgoing, beacon.HeardDirect))
+            return;
+
+        var call = beacon.Callsign.ToUpperInvariant();
+        var beacons = BeaconMessages(call).ToList();
+        UpsertBeaconFolderNode(call, beacons);
+        RefreshSymbolsForCallsign(call);
+        UpsertTrafficListRow(TrafficListItemViewModel.FromBeacon(beacon));
     }
 
     private void RemoveMessageNode(AprsMessage message)
     {
-        RebuildTree();
-        RefreshTrafficListIfSelected();
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+
+        var isDirect = !string.IsNullOrEmpty(myCall) &&
+                       (string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+                        (message.IsOutgoing &&
+                         string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase)));
+
+        if (isDirect)
+        {
+            var other = string.Equals(message.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase)
+                ? message.FromCallsign.ToUpperInvariant()
+                : message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _directInbox,
+                nodeKind: "direct",
+                displayKey: other,
+                stableKey: $"direct|{other}",
+                callsign: other,
+                messages: DirectConversationMessages(myCall, other),
+                symbolCallsign: other);
+        }
+        else
+        {
+            var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
+            var threadMessages = ThreadMessages(threadKey).ToList();
+            var symbolCall = threadMessages
+                .OrderByDescending(m => m.TimestampUtc)
+                .Select(m => m.FromCallsign)
+                .FirstOrDefault();
+            UpsertMessageFolderNode(
+                _messagesRoot,
+                nodeKind: "thread",
+                displayKey: threadKey,
+                stableKey: $"thread|{threadKey}",
+                callsign: threadKey,
+                messages: threadMessages,
+                symbolCallsign: symbolCall);
+        }
+
+        if (message.IsOutgoing)
+        {
+            var to = message.ToCallsign.ToUpperInvariant();
+            UpsertMessageFolderNode(
+                _outboxRoot,
+                nodeKind: "outbox-call",
+                displayKey: to,
+                stableKey: $"outbox-call|{to}",
+                callsign: to,
+                messages: OutboxMessages(to),
+                symbolCallsign: to);
+        }
+
+        RemoveTrafficListPayload(message);
     }
 
     private void RemoveBeaconNode(AprsBeacon beacon)
     {
-        RebuildTree();
-        RefreshTrafficListIfSelected();
+        var call = beacon.Callsign.ToUpperInvariant();
+        UpsertBeaconFolderNode(call, BeaconMessages(call).ToList());
+        RefreshSymbolsForCallsign(call);
+        RemoveTrafficListPayload(beacon);
+    }
+
+    private IEnumerable<AprsMessage> DirectConversationMessages(string myCall, string other) =>
+        _services.Messages.Messages
+            .Where(m => IsDirectConversationMessage(m, myCall, other))
+            .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
+
+    private IEnumerable<AprsMessage> ThreadMessages(string threadKey) =>
+        _services.Messages.Messages
+            .Where(m => string.Equals(
+                AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
+                threadKey,
+                StringComparison.OrdinalIgnoreCase))
+            .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
+
+    private IEnumerable<AprsMessage> OutboxMessages(string toCallsign) =>
+        _services.Messages.Messages
+            .Where(m => m.IsOutgoing &&
+                        string.Equals(m.ToCallsign, toCallsign, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<AprsBeacon> BeaconMessages(string callsign) =>
+        _services.Messages.Beacons
+            .Where(b => string.Equals(b.Callsign, callsign, StringComparison.OrdinalIgnoreCase))
+            .Where(b => PassesDirectPacketFilter(OnlyShowDirectPackets, b.IsOutgoing, b.HeardDirect));
+
+    private void UpsertMessageFolderNode(
+        TreeNodeViewModel parent,
+        string nodeKind,
+        string displayKey,
+        string stableKey,
+        string callsign,
+        IEnumerable<AprsMessage> messages,
+        string? symbolCallsign)
+    {
+        var ordered = messages.OrderBy(m => m.TimestampUtc).ToList();
+        var existing = parent.Children.FirstOrDefault(c =>
+            string.Equals(c.StableKey, stableKey, StringComparison.Ordinal));
+
+        if (ordered.Count == 0)
+        {
+            if (existing is not null)
+            {
+                if (ReferenceEquals(SelectedNode, existing))
+                {
+                    SelectedNode = null;
+                    ClearTrafficList();
+                }
+
+                parent.Children.Remove(existing);
+            }
+
+            return;
+        }
+
+        var title = $"{displayKey}  ({ordered.Count})";
+        var emphasize = ordered.Any(m => !m.IsOutgoing && m.HeardDirect);
+        var detail = BuildThreadDetail(ordered);
+        var symbol = ResolveSymbolImage(symbolCallsign);
+
+        if (existing is not null)
+        {
+            existing.Title = title;
+            existing.EmphasizeDirect = emphasize;
+            existing.Detail = detail;
+            existing.SymbolImage = symbol;
+            return;
+        }
+
+        InsertSortedByCallsign(parent.Children, new TreeNodeViewModel
+        {
+            Title = title,
+            NodeKind = nodeKind,
+            Callsign = callsign,
+            StableKey = stableKey,
+            IsExpanded = false,
+            Detail = detail,
+            EmphasizeDirect = emphasize,
+            SymbolImage = symbol
+        });
+    }
+
+    private void UpsertBeaconFolderNode(string callsign, List<AprsBeacon> beacons)
+    {
+        var ordered = beacons.OrderBy(b => b.TimestampUtc).ToList();
+        var stableKey = $"beacon-call|{callsign}";
+        var existing = _beaconsRoot.Children.FirstOrDefault(c =>
+            string.Equals(c.StableKey, stableKey, StringComparison.Ordinal));
+
+        if (ordered.Count == 0)
+        {
+            if (existing is not null)
+            {
+                if (ReferenceEquals(SelectedNode, existing))
+                {
+                    SelectedNode = null;
+                    ClearTrafficList();
+                }
+
+                _beaconsRoot.Children.Remove(existing);
+            }
+
+            return;
+        }
+
+        var title = $"{callsign}  ({ordered.Count})";
+        var emphasize = ordered.Any(b => !b.IsOutgoing && b.HeardDirect);
+        var symbol = ResolveSymbolImage(callsign);
+
+        if (existing is not null)
+        {
+            existing.Title = title;
+            existing.EmphasizeDirect = emphasize;
+            existing.SymbolImage = symbol;
+            return;
+        }
+
+        InsertSortedByCallsign(_beaconsRoot.Children, new TreeNodeViewModel
+        {
+            Title = title,
+            NodeKind = "beacon-call",
+            Callsign = callsign,
+            StableKey = stableKey,
+            IsExpanded = false,
+            EmphasizeDirect = emphasize,
+            SymbolImage = symbol
+        });
+    }
+
+    private static void InsertSortedByCallsign(ObservableCollection<TreeNodeViewModel> children, TreeNodeViewModel node)
+    {
+        var key = node.Callsign ?? node.Title;
+        var index = 0;
+        for (; index < children.Count; index++)
+        {
+            var other = children[index].Callsign ?? children[index].Title;
+            if (string.Compare(key, other, StringComparison.OrdinalIgnoreCase) < 0)
+                break;
+        }
+
+        children.Insert(index, node);
+    }
+
+    private Bitmap? ResolveSymbolImage(string? callsign)
+    {
+        if (string.IsNullOrWhiteSpace(callsign))
+            return null;
+
+        // Thread keys are "CALLA & CALLB" — use the left callsign for a best-effort icon.
+        var lookup = callsign.Contains('&', StringComparison.Ordinal)
+            ? callsign.Split('&', 2, StringSplitOptions.TrimEntries)[0]
+            : callsign.Trim();
+
+        foreach (var beacon in _services.Messages.Beacons
+                     .Where(b => string.Equals(b.Callsign, lookup, StringComparison.OrdinalIgnoreCase))
+                     .OrderByDescending(b => b.TimestampUtc))
+        {
+            if (!AprsPacketDetail.TryGetBeaconSymbol(beacon, out var table, out var code, out _))
+                continue;
+
+            try
+            {
+                // Icon rendering needs a live Avalonia platform; unit tests skip the bitmap.
+                return AprsSymbolCatalog.GetIcon(table, code, size: 16);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private void RefreshSymbolsForCallsign(string callsign)
+    {
+        var image = ResolveSymbolImage(callsign);
+        foreach (var parent in new[] { _directInbox, _outboxRoot, _beaconsRoot })
+        {
+            foreach (var child in parent.Children)
+            {
+                if (string.Equals(child.Callsign, callsign, StringComparison.OrdinalIgnoreCase))
+                    child.SymbolImage = image;
+            }
+        }
+
+        foreach (var child in _messagesRoot.Children)
+        {
+            if (child.Callsign is null)
+                continue;
+            if (child.Callsign.Contains(callsign, StringComparison.OrdinalIgnoreCase))
+                child.SymbolImage = ResolveSymbolImage(child.Callsign);
+        }
+    }
+
+    private bool SelectedNodeOwnsPayload(object payload) =>
+        SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" } node &&
+        NodeOwnsPayload(node, payload);
+
+    private bool NodeOwnsPayload(TreeNodeViewModel node, object payload)
+    {
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        return (node.NodeKind, payload) switch
+        {
+            ("direct", AprsMessage m) when !string.IsNullOrWhiteSpace(node.Callsign) =>
+                IsDirectConversationMessage(m, myCall, node.Callsign!),
+            ("thread", AprsMessage m) =>
+                string.Equals(
+                    AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
+                    node.Callsign ?? ThreadKeyFromStable(node.StableKey),
+                    StringComparison.OrdinalIgnoreCase),
+            ("outbox-call", AprsMessage m) when !string.IsNullOrWhiteSpace(node.Callsign) =>
+                m.IsOutgoing && string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
+            ("beacon-call", AprsBeacon b) when !string.IsNullOrWhiteSpace(node.Callsign) =>
+                string.Equals(b.Callsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+    }
+
+    private void UpsertTrafficListRow(TrafficListItemViewModel row)
+    {
+        if (!SelectedNodeOwnsPayload(row.Payload))
+            return;
+
+        var srcIdx = _trafficListSource.FindIndex(r => PayloadsEqual(r.Payload, row.Payload));
+        if (srcIdx >= 0)
+            _trafficListSource[srcIdx] = row;
+        else
+            _trafficListSource.Add(row);
+
+        // Only reshuffle the open conversation's rows — never touch the tree.
+        ApplyTrafficSort(selectNewest: false);
+    }
+
+    private void RemoveTrafficListPayload(object payload)
+    {
+        _trafficListSource.RemoveAll(r => PayloadsEqual(r.Payload, payload));
+
+        var removedSelected = SelectedTrafficItem is not null &&
+                              PayloadsEqual(SelectedTrafficItem.Payload, payload);
+        for (var i = TrafficListItems.Count - 1; i >= 0; i--)
+        {
+            if (PayloadsEqual(TrafficListItems[i].Payload, payload))
+                TrafficListItems.RemoveAt(i);
+        }
+
+        OnPropertyChanged(nameof(HasTrafficList));
+        OnPropertyChanged(nameof(HasNoTrafficList));
+
+        if (removedSelected)
+        {
+            SelectedTrafficItem = TrafficListItems.FirstOrDefault();
+            ShowTrafficItemDetails(SelectedTrafficItem);
+        }
+
+        if (SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" } &&
+            TrafficListItems.Count == 0)
+        {
+            // Folder may still exist with filtered-out rows; keep node, clear details.
+            ClearStructuredDetail();
+        }
     }
 
     private void RebuildTree()
@@ -883,7 +1249,8 @@ public partial class MainViewModel : ViewModelBase
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
+                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect),
+                SymbolImage = ResolveSymbolImage(group.Key)
             });
         }
 
@@ -901,6 +1268,10 @@ public partial class MainViewModel : ViewModelBase
             if (ordered.Count == 0)
                 continue;
             var key = $"thread|{group.Key}";
+            var symbolCall = ordered
+                .OrderByDescending(m => m.TimestampUtc)
+                .Select(m => m.FromCallsign)
+                .FirstOrDefault();
             _messagesRoot.Children.Add(new TreeNodeViewModel
             {
                 Title = $"{group.Key}  ({ordered.Count})",
@@ -909,7 +1280,8 @@ public partial class MainViewModel : ViewModelBase
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect)
+                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect),
+                SymbolImage = ResolveSymbolImage(symbolCall)
             });
         }
 
@@ -929,7 +1301,8 @@ public partial class MainViewModel : ViewModelBase
                 Callsign = beaconGroup.Key,
                 StableKey = key,
                 IsExpanded = false,
-                EmphasizeDirect = ordered.Any(b => !b.IsOutgoing && b.HeardDirect)
+                EmphasizeDirect = ordered.Any(b => !b.IsOutgoing && b.HeardDirect),
+                SymbolImage = ResolveSymbolImage(beaconGroup.Key)
             });
         }
 
@@ -949,7 +1322,8 @@ public partial class MainViewModel : ViewModelBase
                 Callsign = group.Key,
                 StableKey = key,
                 IsExpanded = false,
-                Detail = BuildThreadDetail(ordered)
+                Detail = BuildThreadDetail(ordered),
+                SymbolImage = ResolveSymbolImage(group.Key)
             });
         }
 

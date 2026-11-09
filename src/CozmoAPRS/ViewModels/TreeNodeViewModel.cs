@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CozmoAPRS.ViewModels;
@@ -23,6 +24,13 @@ public partial class TreeNodeViewModel : ViewModelBase
     private bool _emphasizeDirect;
 
     public FontWeight TitleFontWeight => EmphasizeDirect ? FontWeight.Bold : FontWeight.Normal;
+
+    /// <summary>Latest known APRS symbol for this callsign (shown right of the title).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSymbol))]
+    private Bitmap? _symbolImage;
+
+    public bool HasSymbol => SymbolImage is not null;
 
     public string NodeKind { get; init; } = "group";
     public string? Callsign { get; init; }
