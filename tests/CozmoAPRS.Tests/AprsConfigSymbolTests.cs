@@ -10,7 +10,7 @@ public class AprsConfigSymbolTests
     [Fact]
     public void TryApply_PersistsSymbolTableAndCode_AndRewritesLocation()
     {
-        var settings = new SettingsService();
+        var settings = TestSettings.Create();
         settings.Current.Aprs.Callsign = "N0CALL";
         settings.Current.Aprs.Location = "4903.50N/07201.75W>";
         settings.Current.Aprs.SymbolTable = "/";
@@ -18,6 +18,7 @@ public class AprsConfigSymbolTests
 
         var vm = new AprsConfigViewModel(settings)
         {
+            Callsign = "N0CALL",
             SymbolTable = "\\  Alternate",
             SymbolCode = "-",
             Location = "4903.50N/07201.75W>"

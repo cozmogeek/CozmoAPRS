@@ -27,7 +27,9 @@
             <!-- Right inset so the vertical scrollbar does not clip/cover controls -->
             <StackPanel Spacing="10" Margin="0,0,16,0">
                 <TextBlock Text="Callsign (required to transmit)" FontWeight="SemiBold" />
-                <TextBox Text="{Binding Callsign}" PlaceholderText="e.g. N0CALL" />
+                <TextBox x:Name="CallsignBox"
+                         Text="{Binding Callsign, Mode=TwoWay}"
+                         PlaceholderText="e.g. N0CALL" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
                     <StackPanel Grid.Column="0" Spacing="6">

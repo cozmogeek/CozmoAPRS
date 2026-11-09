@@ -125,7 +125,7 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     partial void OnBeaconCommentChanged(string value)
     {
-        if (value.Length <= AprsCodec.CommentMaxLength)
+        if (value is null || value.Length <= AprsCodec.CommentMaxLength)
             return;
         BeaconComment = value[..AprsCodec.CommentMaxLength];
     }
@@ -134,7 +134,7 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     partial void OnSymbolCodeChanged(string value)
     {
-        if (value.Length > 1)
+        if (value is { Length: > 1 })
             SymbolCode = value[..1];
         RefreshSymbolPreview();
     }

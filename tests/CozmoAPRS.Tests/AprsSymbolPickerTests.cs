@@ -19,7 +19,7 @@ public class AprsSymbolPickerTests
     [Fact]
     public void ApplyPickedSymbol_UpdatesTableAndCodeFields()
     {
-        var settings = new SettingsService();
+        var settings = TestSettings.Create();
         settings.Current.Aprs.Callsign = "N0CALL";
         var vm = new AprsConfigViewModel(settings);
 

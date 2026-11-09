@@ -15,7 +15,13 @@ public partial class AprsConfigWindow : Window
 
     private void OnOkClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is AprsConfigViewModel vm && vm.TryApply(out _))
+        if (DataContext is not AprsConfigViewModel vm)
+            return;
+
+        // Explicit flush: binding can lag if OK is clicked while Callsign still has focus.
+        vm.Callsign = CallsignBox.Text ?? string.Empty;
+
+        if (vm.TryApply(out _))
             Close(true);
     }
 

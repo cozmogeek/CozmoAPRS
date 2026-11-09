@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 
 namespace CozmoAPRS.Models.Settings;
 
@@ -47,5 +48,6 @@ public sealed class AprsIsSettings
         "rotate.aprs2.net"
     ];
 
+    [JsonIgnore]
     public bool CanSendToAprsIs => !string.IsNullOrWhiteSpace(Passcode);
 }

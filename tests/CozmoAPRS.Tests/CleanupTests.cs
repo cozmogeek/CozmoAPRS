@@ -18,7 +18,7 @@ public class CleanupTests
             Messages = messages?.ToList() ?? [],
             Beacons = beacons?.ToList() ?? []
         });
-        var settings = new SettingsService();
+        var settings = TestSettings.Create();
         settings.Current.Aprs.Callsign = "N0CALL";
         return new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
     }

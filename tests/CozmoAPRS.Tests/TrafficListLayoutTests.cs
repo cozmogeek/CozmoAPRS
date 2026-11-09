@@ -38,7 +38,7 @@ public class TrafficListLayoutTests
                 ]
             });
 
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
             var tnc = new KissTncService(settings);
             var aprsIs = new AprsIsService(settings);

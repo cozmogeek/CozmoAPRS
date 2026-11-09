@@ -51,7 +51,7 @@ public class LogCapTests
                 HistoryLines = history
             });
 
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
             var service = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
 
@@ -119,7 +119,7 @@ public class LogCapTests
                 Messages = msgs
             });
 
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
             var service = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
 
@@ -165,7 +165,7 @@ public class LogCapTests
                 Messages = msgs
             });
 
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
             var service = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
 
@@ -186,7 +186,7 @@ public class LogCapTests
         try
         {
             var store = new MessageStoreService(path);
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL-7";
             var service = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
 

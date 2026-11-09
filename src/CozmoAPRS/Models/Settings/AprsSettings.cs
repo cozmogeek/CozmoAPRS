@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Models.Settings;
@@ -44,6 +45,7 @@ public sealed class AprsSettings
         "TCPIP"
     ];
 
+    [JsonIgnore]
     public bool CanTransmit => !string.IsNullOrWhiteSpace(Callsign);
 
     public char ResolveSymbolTable()

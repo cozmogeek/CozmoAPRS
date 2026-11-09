@@ -52,7 +52,7 @@ public class MessageDeleteTests
             });
 
             // Minimal settings with callsign for Direct Inbox matching.
-            var settings = new SettingsService();
+            var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
 
             // Build MessageService with a stub TNC/APRS-IS that won't connect.
