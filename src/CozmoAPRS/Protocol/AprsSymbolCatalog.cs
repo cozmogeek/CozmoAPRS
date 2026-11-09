@@ -17,8 +17,10 @@ public static class AprsSymbolCatalog
 
     private const int SheetColumns = 16;
     private const int SheetRows = 6;
-    private const char FirstCode = '!';
-    private const char LastCode = '~';
+    public const char FirstSymbolCode = '!';
+    public const char LastSymbolCode = '~';
+    private const char FirstCode = FirstSymbolCode;
+    private const char LastCode = LastSymbolCode;
 
     private static readonly object Gate = new();
     private static readonly Dictionary<string, Bitmap> IconCache = new(StringComparer.Ordinal);
@@ -49,6 +51,13 @@ public static class AprsSymbolCatalog
         }
 
         return $"{table}{code}";
+    }
+
+    /// <summary>All printable APRS symbol codes on the hessu 16×6 sheets (<c>!</c>…<c>~</c>).</summary>
+    public static IEnumerable<char> AllSymbolCodes()
+    {
+        for (var c = FirstSymbolCode; c <= LastSymbolCode; c++)
+            yield return c;
     }
 
     /// <summary>

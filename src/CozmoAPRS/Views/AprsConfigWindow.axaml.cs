@@ -21,6 +21,19 @@ public partial class AprsConfigWindow : Window
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
 
+    private async void OnPickSymbolClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AprsConfigViewModel vm)
+            return;
+
+        var picker = new AprsSymbolPickerWindow(vm.CurrentSymbolTable, vm.CurrentSymbolCode);
+        var selected = await picker.ShowDialog<AprsSymbolSelection?>(this);
+        if (selected is null)
+            return;
+
+        vm.ApplyPickedSymbol(selected.Table, selected.Code);
+    }
+
     private async void OnLocationDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (DataContext is not AprsConfigViewModel vm)

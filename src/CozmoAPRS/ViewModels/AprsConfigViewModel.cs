@@ -238,6 +238,17 @@ public partial class AprsConfigViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>Apply a selection from the hessu symbol picker into the config fields.</summary>
+    public void ApplyPickedSymbol(char table, char code)
+    {
+        SymbolTable = table == '\\' ? "\\  Alternate" : "/  Primary";
+        SymbolCode = AprsCodec.NormalizeSymbolCode(code).ToString();
+        RefreshSymbolPreview();
+    }
+
+    public char CurrentSymbolTable => ResolveUiSymbolTable();
+    public char CurrentSymbolCode => ResolveUiSymbolCode();
+
     private void RefreshSymbolPreview()
     {
         try
