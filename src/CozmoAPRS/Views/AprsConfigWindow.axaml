@@ -33,7 +33,7 @@
                     <StackPanel Grid.Column="0" Spacing="6">
                         <TextBlock Text="GPS / Location (APRS coordinates)" FontWeight="SemiBold" />
                         <TextBox Text="{Binding Location}"
-                                 PlaceholderText="4903.50N/07201.75W-"
+                                 PlaceholderText="4903.50N/07201.75Wd"
                                  DoubleTapped="OnLocationDoubleTapped"
                                  ToolTip.Tip="Required for beacons. Double-click to open aprs.fi map for your callsign." />
                     </StackPanel>

@@ -54,7 +54,8 @@ public class AprsTxFormatTests
         var text = Encoding.ASCII.GetString(
             AprsCodec.BuildPositionInfo("4903.50N/07201.75W", "CozmoAPRS"));
 
-        Assert.Equal("=4903.50N/07201.75W-CozmoAPRS", text);
+        Assert.Equal("=4903.50N/07201.75WdCozmoAPRS", text);
+        Assert.Equal('d', AprsCodec.DefaultSymbolCode);
     }
 
     [Fact]
@@ -63,6 +64,11 @@ public class AprsTxFormatTests
         var text = Encoding.ASCII.GetString(
             AprsCodec.BuildPositionInfo("4903.50N/07201.75W>", "Mobile"));
         Assert.Equal("=4903.50N/07201.75W>Mobile", text);
+
+        // Explicit '-' (house) is preserved — only the omitted-symbol default is 'd'.
+        var house = Encoding.ASCII.GetString(
+            AprsCodec.BuildPositionInfo("4903.50N/07201.75W-", "QTH"));
+        Assert.Equal("=4903.50N/07201.75W-QTH", house);
     }
 
     [Fact]

@@ -37,7 +37,8 @@ public static partial class AprsCodec
     /// </summary>
     public const int CommentMaxLength = 43;
     public const char DefaultSymbolTable = '/';
-    public const char DefaultSymbolCode = '-'; // House / QTH
+    /// <summary>APRS primary-table symbol code after lon (<c>=LAT/LONdcomment</c>). Matches common clients (<c>d</c>).</summary>
+    public const char DefaultSymbolCode = 'd';
 
     /// <summary>
     /// Build a Message Information Field: <c>:ADDRESSEE:text{id</c>
@@ -163,7 +164,7 @@ public static partial class AprsCodec
     }
 
     /// <summary>
-    /// Normalize uncompressed coords to <c>DDMM.mmN/DDDMM.mmWsym</c> (default house symbol if omitted).
+    /// Normalize uncompressed coords to <c>DDMM.mmN/DDDMM.mmWsym</c> (default <see cref="DefaultSymbolCode"/> if omitted).
     /// </summary>
     public static bool TryNormalizeUncompressed(string location, out string normalized)
     {

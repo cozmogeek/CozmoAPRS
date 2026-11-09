@@ -6,7 +6,7 @@ public sealed class AprsSettings
 {
     public string Callsign { get; set; } = string.Empty;
 
-    /// <summary>APRS uncompressed GPS / position text used on beacon TX (e.g. 4903.50N/07201.75W-).</summary>
+    /// <summary>APRS uncompressed GPS / position text used on beacon TX (e.g. 4903.50N/07201.75Wd).</summary>
     public string Location { get; set; } = string.Empty;
 
     /// <summary>Comment appended after the position on beacon TX.</summary>

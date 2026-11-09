@@ -1050,7 +1050,7 @@ public partial class MainViewModel : ViewModelBase
         {
             Callsign = "RS0ISS",
             Comment = "ARISS",
-            Location = "4903.50N/07201.75W-",
+            Location = "4903.50N/07201.75Wd",
             Path = "ARISS,SGATE",
             IsOutgoing = false,
             HeardDirect = false,

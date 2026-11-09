@@ -104,7 +104,7 @@ public static partial class AprsCoordinate
         return i == 0 || !char.IsLetterOrDigit(text[i - 1]) && text[i - 1] != '-' && text[i - 1] != '*';
     }
 
-    // 4903.50N/07201.75W or 4903.50N/07201.75W- (optional symbol code)
+    // 4903.50N/07201.75W or 4903.50N/07201.75Wd (optional symbol code)
     [GeneratedRegex(@"\d{4}\.\d{2}[NnSs][/\\]\d{5}\.\d{2}[EeWw][^\s,;:>]*", RegexOptions.CultureInvariant)]
     private static partial Regex UncompressedPattern();
 

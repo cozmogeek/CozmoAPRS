@@ -159,7 +159,7 @@ public partial class AprsConfigViewModel : ViewModelBase
     private static bool LooksLikeAprsLocation(string location)
     {
         // Accept common APRS uncompressed forms; light validation for scaffold.
-        // Examples: 4903.50N/07201.75W or 4903.50N\07201.75W-
+        // Examples: 4903.50N/07201.75W or 4903.50N/07201.75Wd
         return location.Length >= 8 &&
                (location.Contains('/') || location.Contains('\\')) &&
                (location.Contains('N', StringComparison.OrdinalIgnoreCase) ||
