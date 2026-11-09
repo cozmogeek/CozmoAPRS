@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,6 +33,15 @@ public partial class MainViewModel : ViewModelBase
     private bool _hasStructuredDetail;
 
     public bool HasPlainDetail => !HasStructuredDetail;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetailSymbol))]
+    private Bitmap? _detailSymbolImage;
+
+    [ObservableProperty]
+    private string _detailSymbolCaption = string.Empty;
+
+    public bool HasDetailSymbol => DetailSymbolImage is not null;
 
     [ObservableProperty]
     private bool _historyFollowTail = true;
@@ -261,6 +271,7 @@ public partial class MainViewModel : ViewModelBase
             SetStructuredDetail(
                 AprsPacketDetail.BuildBeaconFields(beacon),
                 AprsPacketDetail.BuildBeaconRaw(beacon));
+            SetDetailSymbol(beacon);
             CanReply = true;
             ReplyCallsign = beacon.Callsign;
         }
@@ -291,6 +302,24 @@ public partial class MainViewModel : ViewModelBase
         DetailRaw = raw;
         DetailBody = string.Empty;
         HasStructuredDetail = true;
+        ClearDetailSymbol();
+    }
+
+    private void SetDetailSymbol(AprsBeacon beacon)
+    {
+        if (AprsPacketDetail.TryGetBeaconSymbol(beacon, out var table, out var code, out var caption))
+        {
+            DetailSymbolImage = AprsSymbolCatalog.GetIcon(table, code);
+            DetailSymbolCaption = caption;
+        }
+        else
+            ClearDetailSymbol();
+    }
+
+    private void ClearDetailSymbol()
+    {
+        DetailSymbolImage = null;
+        DetailSymbolCaption = string.Empty;
     }
 
     private void ClearStructuredDetail()
@@ -298,6 +327,7 @@ public partial class MainViewModel : ViewModelBase
         DetailFields.Clear();
         DetailRaw = string.Empty;
         HasStructuredDetail = false;
+        ClearDetailSymbol();
     }
 
     [RelayCommand]

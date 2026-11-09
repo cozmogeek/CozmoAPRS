@@ -291,6 +291,12 @@ public static partial class AprsCodec
         var path = frame.PathDisplay;
         var raw = info.PositionOrComment ?? info.RawText;
         AprsCoordinate.TryExtractUncompressed(raw, out var location);
+        var destination = frame.Destination.Display;
+        var tnc2 = frame.ToTnc2();
+        // Prefer decoded lat/lon text for compressed / Mic-E so the tree and detail share coords.
+        if (AprsPositionDecoder.TryDecode(raw, destination, out var pos) && pos is not null)
+            location = pos.LatitudeDisplay + pos.SymbolTable + pos.LongitudeDisplay + pos.SymbolCode;
+
         return new AprsBeacon
         {
             Callsign = frame.Source.Display,
@@ -300,8 +306,8 @@ public static partial class AprsCodec
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
             HeardDirect = IsDirectPath(path, frame.Digipeaters.Count),
-            Destination = frame.Destination.Display,
-            RawPacket = frame.ToTnc2()
+            Destination = destination,
+            RawPacket = tnc2
         };
     }
 

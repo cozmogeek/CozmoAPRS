@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using CozmoAPRS.Models;
 
@@ -33,18 +34,94 @@ public static class AprsPacketDetail
             new() { Label = "From", Value = beacon.Callsign }
         };
 
-        var location = beacon.Location?.Trim();
-        if (!string.IsNullOrWhiteSpace(location))
-            fields.Add(new DetailField { Label = "Location", Value = location });
+        if (AprsPositionDecoder.TryDecodeBeacon(beacon, out var pos) && pos is not null)
+            AddPositionFields(fields, pos);
+        else
+        {
+            var location = beacon.Location?.Trim();
+            if (!string.IsNullOrWhiteSpace(location))
+                fields.Add(new DetailField { Label = "Location", Value = location });
 
-        var comment = ExtractBeaconComment(beacon);
-        if (!string.IsNullOrWhiteSpace(comment))
-            fields.Add(new DetailField { Label = "Comment", Value = comment });
+            var comment = ExtractBeaconComment(beacon);
+            if (!string.IsNullOrWhiteSpace(comment))
+                fields.Add(new DetailField { Label = "Comment", Value = comment });
+        }
 
         AddPath(fields, beacon.Path, beacon.HeardDirect);
         AddDestination(fields, beacon.Destination);
         AddFlags(fields, beacon.IsOutgoing, beacon.WasIgated, beacon.TimestampDisplay);
         return fields;
+    }
+
+    /// <summary>Symbol icon + caption for the detail header when a position decodes.</summary>
+    public static bool TryGetBeaconSymbol(AprsBeacon beacon, out char table, out char code, out string caption)
+    {
+        table = AprsCodec.DefaultSymbolTable;
+        code = AprsCodec.DefaultSymbolCode;
+        caption = string.Empty;
+        if (!AprsPositionDecoder.TryDecodeBeacon(beacon, out var pos) || pos is null)
+            return false;
+
+        table = pos.SymbolTable;
+        code = pos.SymbolCode;
+        caption = AprsSymbolCatalog.Describe(table, code);
+        return true;
+    }
+
+    private static void AddPositionFields(List<DetailField> fields, AprsPositionReport pos)
+    {
+        fields.Add(new DetailField { Label = "Lat", Value = pos.LatitudeDisplay });
+        fields.Add(new DetailField { Label = "Lon", Value = pos.LongitudeDisplay });
+        fields.Add(new DetailField { Label = "Coords", Value = pos.DecimalDisplay });
+        fields.Add(new DetailField
+        {
+            Label = "Symbol",
+            Value = AprsSymbolCatalog.Describe(pos.SymbolTable, pos.SymbolCode)
+        });
+        fields.Add(new DetailField
+        {
+            Label = "Format",
+            Value = pos.Format switch
+            {
+                AprsPositionFormat.MicE => "Mic-E",
+                AprsPositionFormat.Compressed => "Compressed",
+                _ => "Uncompressed"
+            }
+        });
+
+        if (pos.CourseDegrees is { } course)
+            fields.Add(new DetailField { Label = "Course", Value = $"{course:0}°" });
+
+        if (pos.SpeedKnots is { } knots)
+        {
+            var mph = knots * 1.15078;
+            var kmh = knots * 1.852;
+            fields.Add(new DetailField
+            {
+                Label = "Speed",
+                Value = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{knots:0.0} kt ({mph:0.0} mph / {kmh:0.0} km/h)")
+            });
+        }
+
+        if (pos.AltitudeFeet is { } alt)
+        {
+            var meters = alt * 0.3048;
+            fields.Add(new DetailField
+            {
+                Label = "Altitude",
+                Value = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{alt:0} ft ({meters:0} m)")
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(pos.MicEMessageType))
+            fields.Add(new DetailField { Label = "Mic-E", Value = pos.MicEMessageType });
+
+        if (!string.IsNullOrWhiteSpace(pos.Comment))
+            fields.Add(new DetailField { Label = "Comment", Value = pos.Comment });
     }
 
     public static string BuildMessageRaw(AprsMessage message)

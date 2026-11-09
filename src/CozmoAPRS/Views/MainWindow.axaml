@@ -197,6 +197,24 @@
                     <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                   VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="10"
+                                        IsVisible="{Binding HasDetailSymbol}">
+                                <Border Background="#111"
+                                        CornerRadius="4"
+                                        Padding="4"
+                                        VerticalAlignment="Center">
+                                    <Image Source="{Binding DetailSymbolImage}"
+                                           Width="32"
+                                           Height="32"
+                                           Stretch="Uniform" />
+                                </Border>
+                                <TextBlock Text="{Binding DetailSymbolCaption}"
+                                           VerticalAlignment="Center"
+                                           FontSize="13"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
                             <!-- Structured fields for a single message / beacon -->
                             <ItemsControl ItemsSource="{Binding DetailFields}"
                                           IsVisible="{Binding HasStructuredDetail}">
