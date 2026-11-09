@@ -13,6 +13,9 @@ public sealed class AppSettings
     /// <summary>Height in pixels of the main-window message history pane.</summary>
     public double HistoryPaneHeight { get; set; } = 180;
 
+    /// <summary>Height in pixels of the callsign traffic-list pane above message details.</summary>
+    public double TrafficListPaneHeight { get; set; } = 220;
+
     /// <summary>
     /// When true, the traffic tree hides digipeated-only RX (keeps HeardDirect and local TX/outbox).
     /// </summary>

@@ -17,10 +17,14 @@ public partial class MainWindow : Window
     private const double MinHistoryHeight = 100;
     private const double MaxHistoryHeight = 600;
     private const double DefaultHistoryHeight = 180;
+    private const double MinTrafficListHeight = 80;
+    private const double MaxTrafficListHeight = 600;
+    private const double DefaultTrafficListHeight = 220;
     private const double BottomEpsilon = 8;
 
     private bool _historyScrollHooked;
     private bool _suppressHistoryScrollTracking;
+    private MainViewModel? _layoutVm;
 
     public MainWindow()
     {
@@ -31,12 +35,15 @@ public partial class MainWindow : Window
 
     private ColumnDefinition TreeColumn => MainSplitGrid.ColumnDefinitions[0];
     private RowDefinition HistoryRow => DetailHistorySplitGrid.RowDefinitions[2];
+    private RowDefinition TrafficListRow => TrafficDetailSplitGrid.RowDefinitions[0];
+    private RowDefinition TrafficListSplitterRow => TrafficDetailSplitGrid.RowDefinitions[1];
 
     private void OnOpenedApplyLayoutFromSettings(object? sender, EventArgs e)
     {
         Opened -= OnOpenedApplyLayoutFromSettings;
         ApplyTreeWidthFromSettings();
         ApplyHistoryHeightFromSettings();
+        ApplyTrafficListHeightFromSettings();
         HookHistoryUpdates();
         RebuildHistoryLogInlines();
         ScrollHistoryToBottomIfFollowing();
@@ -44,9 +51,23 @@ public partial class MainWindow : Window
 
     private void OnDataContextChangedHookHistory(object? sender, EventArgs e)
     {
+        if (_layoutVm is not null)
+            _layoutVm.PropertyChanged -= OnLayoutViewModelPropertyChanged;
+
+        _layoutVm = DataContext as MainViewModel;
+        if (_layoutVm is not null)
+            _layoutVm.PropertyChanged += OnLayoutViewModelPropertyChanged;
+
         _historyScrollHooked = false;
         HookHistoryUpdates();
         RebuildHistoryLogInlines();
+        ApplyTrafficListHeightFromSettings();
+    }
+
+    private void OnLayoutViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.HasTrafficList))
+            ApplyTrafficListHeightFromSettings();
     }
 
     private void HookHistoryUpdates()
@@ -90,6 +111,11 @@ public partial class MainWindow : Window
         PersistHistoryHeight();
     }
 
+    private void OnTrafficListSplitterPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        PersistTrafficListHeight();
+    }
+
     private void PersistTreeWidth()
     {
         if (DataContext is not MainViewModel vm)
@@ -127,16 +153,49 @@ public partial class MainWindow : Window
         vm.Services.Settings.Save();
     }
 
+    private void ApplyTrafficListHeightFromSettings()
+    {
+        if (DataContext is MainViewModel vm && vm.HasTrafficList)
+        {
+            var height = vm.Services.Settings.Current.TrafficListPaneHeight;
+            TrafficListRow.Height = new GridLength(ClampTrafficListHeight(height));
+            TrafficListSplitterRow.Height = new GridLength(5);
+            return;
+        }
+
+        // Collapse without writing 0 into settings — details take the full pane.
+        TrafficListRow.Height = new GridLength(0);
+        TrafficListSplitterRow.Height = new GridLength(0);
+    }
+
+    private void PersistTrafficListHeight()
+    {
+        if (DataContext is not MainViewModel vm || !vm.HasTrafficList)
+            return;
+
+        if (!TrafficListRow.Height.IsAbsolute || TrafficListRow.Height.Value <= 0)
+            return;
+
+        var height = ClampTrafficListHeight(TrafficListRow.Height.Value);
+        TrafficListRow.Height = new GridLength(height);
+        vm.Services.Settings.Current.TrafficListPaneHeight = height;
+        vm.Services.Settings.Save();
+    }
+
     private static double ClampTreeWidth(double width) =>
         Math.Clamp(double.IsFinite(width) ? width : DefaultTreeWidth, MinTreeWidth, MaxTreeWidth);
 
     private static double ClampHistoryHeight(double height) =>
         Math.Clamp(double.IsFinite(height) ? height : DefaultHistoryHeight, MinHistoryHeight, MaxHistoryHeight);
 
+    private static double ClampTrafficListHeight(double height) =>
+        Math.Clamp(double.IsFinite(height) ? height : DefaultTrafficListHeight, MinTrafficListHeight, MaxTrafficListHeight);
+
     private void OnExitClick(object? sender, RoutedEventArgs e)
     {
         PersistTreeWidth();
         PersistHistoryHeight();
+        PersistTrafficListHeight();
         Close();
     }
 
@@ -338,6 +397,7 @@ public partial class MainWindow : Window
     {
         PersistTreeWidth();
         PersistHistoryHeight();
+        PersistTrafficListHeight();
         base.OnClosing(e);
     }
 }
