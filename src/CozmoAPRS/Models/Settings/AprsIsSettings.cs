@@ -15,8 +15,9 @@ public sealed class AprsIsSettings
     public IgateSubmitMode IgateSubmitMode { get; set; } = IgateSubmitMode.DirectOrListedDigis;
 
     /// <summary>
-    /// Comma-separated digipeater callsigns for <see cref="IgateSubmitMode.DirectOrListedDigis"/>
-    /// (default RS0ISS,DP0SNX,BJ1SI). Matched against the heard digi path (SSID optional; '*' ignored).
+    /// Comma-separated callsigns for <see cref="IgateSubmitMode.DirectOrListedDigis"/>
+    /// (default RS0ISS,DP0SNX,BJ1SI). Matched against digi via (used or unused; '*' ignored)
+    /// and against the AX.25 source so ISS/satellite beacons are eligible too.
     /// </summary>
     public string AllowedIgateDigipeaters { get; set; } = IgateSubmitPolicyDefaults.AllowedDigipeaters;
 

@@ -6,6 +6,8 @@ namespace CozmoAPRS.Tests;
 
 public class IgateSubmitPolicyTests
 {
+    private const string Allow = IgateSubmitPolicyDefaults.AllowedDigipeaters;
+
     [Fact]
     public void DirectOnly_RequiresHeardDirect()
     {
@@ -23,22 +25,104 @@ public class IgateSubmitPolicyTests
     [Theory]
     [InlineData("RS0ISS*", true)]
     [InlineData("ARISS,RS0ISS", true)]
-    [InlineData("RS0ISS-1*", true)]
+    [InlineData("RS0ISS-4*", true)]
     [InlineData("DP0SNX*", true)]
     [InlineData("BJ1SI*", true)]
     [InlineData("WIDE1-1*,WIDE2-1*", false)]
+    [InlineData("ARISS,SGATE", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
     public void DirectOrListed_MatchesPathOrDirect(string? path, bool expectedViaPath)
     {
-        const string allow = IgateSubmitPolicyDefaults.AllowedDigipeaters;
         Assert.True(IgateSubmitPolicy.Allows(
-            IgateSubmitMode.DirectOrListedDigis, heardDirect: true, path, allow));
+            IgateSubmitMode.DirectOrListedDigis, heardDirect: true, path, Allow));
 
         Assert.Equal(
             expectedViaPath,
             IgateSubmitPolicy.Allows(
-                IgateSubmitMode.DirectOrListedDigis, heardDirect: false, path, allow));
+                IgateSubmitMode.DirectOrListedDigis, heardDirect: false, path, Allow));
+    }
+
+    [Theory]
+    [InlineData("RS0ISS", "SGATE", true)]
+    [InlineData("RS0ISS-4", "ARISS,SGATE", true)]
+    [InlineData("DP0SNX", "WIDE1-1*", true)]
+    [InlineData("BJ1SI", "", true)]
+    [InlineData("N0CALL", "ARISS,SGATE", false)]
+    [InlineData("N0CALL", "WIDE1-1*", false)]
+    public void DirectOrListed_MatchesAllowedSource_EvenWithoutPathHit(
+        string source, string path, bool expected)
+    {
+        Assert.Equal(
+            expected,
+            IgateSubmitPolicy.Allows(
+                IgateSubmitMode.DirectOrListedDigis,
+                heardDirect: false,
+                path,
+                Allow,
+                sourceCallsign: source));
+    }
+
+    [Fact]
+    public void AllowsPacket_IssOwnBeacon_SourceRs0issPathSgate()
+    {
+        // Classic ISS status/position: source is RS0ISS, via is SGATE — not RS0ISS in digis.
+        const string tnc2 = "RS0ISS-4>CQ,SGATE:>ARISS - International Space Station";
+        Assert.True(IgateSubmitPolicy.AllowsPacket(
+            IgateSubmitMode.DirectOrListedDigis, tnc2, Allow));
+    }
+
+    [Fact]
+    public void AllowsPacket_DigipeatedBeacon_UsedRs0issStar()
+    {
+        // Terrestrial station digipeated by ISS (used-flag '*').
+        const string tnc2 = "N0CALL-9>APRS,RS0ISS*:=4903.50N/07201.75Wdhello";
+        Assert.True(IgateSubmitPolicy.AllowsPacket(
+            IgateSubmitMode.DirectOrListedDigis, tnc2, Allow));
+    }
+
+    [Fact]
+    public void AllowsPacket_DigipeatedCompressedMicE_UnusedAndUsedFlags()
+    {
+        // Unused digi after used ISS hop must not hide the allow-list match.
+        const string tnc2 = "N0CALL-7>SU3P0P,RS0ISS*,WIDE2-1:`kX\u001cp:t>/comment";
+        Assert.True(IgateSubmitPolicy.AllowsPacket(
+            IgateSubmitMode.DirectOrListedDigis, tnc2, Allow));
+    }
+
+    [Fact]
+    public void AllowsPacket_RejectsTerrestrialWideOnly()
+    {
+        const string tnc2 = "N0CALL>APRS,WIDE1-1*,WIDE2-1*:=4903.50N/07201.75Wdhi";
+        Assert.False(IgateSubmitPolicy.AllowsPacket(
+            IgateSubmitMode.DirectOrListedDigis, tnc2, Allow));
+    }
+
+    [Fact]
+    public void AllowsPacket_DirectEmptyPath_Allows()
+    {
+        const string tnc2 = "W1AW>APRS:=4903.50N/07201.75WdQTH";
+        Assert.True(IgateSubmitPolicy.AllowsPacket(
+            IgateSubmitMode.DirectOrListedDigis, tnc2, Allow));
+    }
+
+    [Fact]
+    public void TryParseTnc2Addresses_SplitsSourceAndPath()
+    {
+        Assert.True(IgateSubmitPolicy.TryParseTnc2Addresses(
+            "AF6DS>APRS,RS0ISS-4*:pos", out var source, out var path));
+        Assert.Equal("AF6DS", source);
+        Assert.Equal("RS0ISS-4*", path);
+
+        Assert.True(IgateSubmitPolicy.TryParseTnc2Addresses(
+            "RS0ISS>CQ,SGATE:>status", out source, out path));
+        Assert.Equal("RS0ISS", source);
+        Assert.Equal("SGATE", path);
+
+        Assert.True(IgateSubmitPolicy.TryParseTnc2Addresses(
+            "W1AW>APRS:direct", out source, out path));
+        Assert.Equal("W1AW", source);
+        Assert.Equal(string.Empty, path);
     }
 
     [Fact]

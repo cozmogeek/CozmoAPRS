@@ -9,6 +9,9 @@ public enum IgateSubmitMode
     /// <summary>Every RF-heard packet (classic unrestricted iGate).</summary>
     All = 1,
 
-    /// <summary>Direct packets, plus packets whose digi path includes an allowed callsign (default for new installs).</summary>
+    /// <summary>
+    /// Direct packets, plus RF-heard packets whose digi path or AX.25 source matches an
+    /// allowed callsign (default RS0ISS/DP0SNX/BJ1SI — covers ISS digipeats and ISS beacons).
+    /// </summary>
     DirectOrListedDigis = 2
 }

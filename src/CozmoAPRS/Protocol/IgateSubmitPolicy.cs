@@ -7,22 +7,55 @@ public static class IgateSubmitPolicy
 {
     public static string DefaultAllowedDigipeaters => IgateSubmitPolicyDefaults.AllowedDigipeaters;
 
+    /// <summary>
+    /// RF→iGate eligibility from the TNC-2 line (preferred). Parses source + digi path so
+    /// ISS/satellite beacons match when the allow-list call appears as source (e.g. RS0ISS&gt;…,SGATE)
+    /// or as a used/unused digi (e.g. …,RS0ISS*:), for both messages and position/beacons.
+    /// </summary>
+    public static bool AllowsPacket(
+        IgateSubmitMode mode,
+        string? tnc2Packet,
+        string? allowedDigipeatersCsv,
+        bool heardDirectFallback = false,
+        string? digipeaterPathFallback = null,
+        string? sourceCallsignFallback = null)
+    {
+        if (TryParseTnc2Addresses(tnc2Packet, out var source, out var digiPath))
+        {
+            var direct = string.IsNullOrWhiteSpace(digiPath);
+            return Allows(mode, direct, digiPath, allowedDigipeatersCsv, source);
+        }
+
+        return Allows(
+            mode,
+            heardDirectFallback,
+            digipeaterPathFallback,
+            allowedDigipeatersCsv,
+            sourceCallsignFallback);
+    }
+
     public static bool Allows(
         IgateSubmitMode mode,
         bool heardDirect,
         string? digipeaterPath,
-        string? allowedDigipeatersCsv)
+        string? allowedDigipeatersCsv,
+        string? sourceCallsign = null)
     {
         return mode switch
         {
             IgateSubmitMode.DirectOnly => heardDirect,
             IgateSubmitMode.All => true,
             IgateSubmitMode.DirectOrListedDigis =>
-                heardDirect || PathContainsAllowedDigi(digipeaterPath, allowedDigipeatersCsv),
+                heardDirect
+                || PathContainsAllowedDigi(digipeaterPath, allowedDigipeatersCsv)
+                || SourceIsAllowed(sourceCallsign, allowedDigipeatersCsv),
             _ => heardDirect
         };
     }
 
+    /// <summary>
+    /// True when an allow-list callsign appears in the digi via list (with or without trailing '*').
+    /// </summary>
     public static bool PathContainsAllowedDigi(string? digipeaterPath, string? allowedDigipeatersCsv)
     {
         var allowed = ParseCallsignList(allowedDigipeatersCsv);
@@ -42,15 +75,37 @@ public static class IgateSubmitPolicy
     }
 
     /// <summary>
+    /// True when the AX.25 source matches the allow list (ISS/DP0SNX/BJ1SI beacons whose
+    /// digi path is ARISS/SGATE/etc., not their own call).
+    /// </summary>
+    public static bool SourceIsAllowed(string? sourceCallsign, string? allowedDigipeatersCsv)
+    {
+        if (string.IsNullOrWhiteSpace(sourceCallsign))
+            return false;
+
+        var source = NormalizeCallToken(sourceCallsign);
+        if (source.Length == 0)
+            return false;
+
+        foreach (var allow in ParseCallsignList(allowedDigipeatersCsv))
+        {
+            if (CallsignsMatch(source, allow))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Exact CALL-SSID match, or base-call match when the allow-list entry has no SSID
-    /// (so <c>RS0ISS</c> matches <c>RS0ISS-1</c>).
+    /// (so <c>RS0ISS</c> matches <c>RS0ISS-4</c>).
     /// </summary>
     public static bool CallsignsMatch(string pathToken, string allowedCall)
     {
         if (string.Equals(pathToken, allowedCall, StringComparison.OrdinalIgnoreCase))
             return true;
 
-        // Allow-list without SSID → any SSID of that digi.
+        // Allow-list without SSID → any SSID of that digi/source.
         if (!allowedCall.Contains('-', StringComparison.Ordinal))
         {
             var pathBase = BaseCall(pathToken);
@@ -93,6 +148,36 @@ public static class IgateSubmitPolicy
             if (call.Length > 0)
                 yield return call;
         }
+    }
+
+    /// <summary>
+    /// Split a TNC-2 monitor line into source and digipeater via list.
+    /// Format: <c>SOURCE&gt;DEST[,VIA…]:info</c> (Mic-E/compressed info may contain binary-ish chars).
+    /// </summary>
+    public static bool TryParseTnc2Addresses(string? tnc2, out string source, out string digipeaterPath)
+    {
+        source = string.Empty;
+        digipeaterPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(tnc2))
+            return false;
+
+        var line = tnc2.TrimEnd('\r', '\n');
+        var gt = line.IndexOf('>');
+        if (gt <= 0)
+            return false;
+
+        var colon = line.IndexOf(':', gt + 1);
+        if (colon < 0)
+            return false;
+
+        source = NormalizeCallToken(line[..gt]);
+        if (source.Length == 0)
+            return false;
+
+        var destAndPath = line[(gt + 1)..colon];
+        var comma = destAndPath.IndexOf(',');
+        digipeaterPath = comma < 0 ? string.Empty : destAndPath[(comma + 1)..].Trim();
+        return true;
     }
 
     /// <summary>Strip digipeat '*' and keep CALL or CALL-SSID uppercase.</summary>

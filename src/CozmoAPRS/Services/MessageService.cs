@@ -323,7 +323,8 @@ public sealed class MessageService
                     tnc2Packet,
                     message.HeardDirect,
                     message.DigipeaterPath,
-                    onSuccess: () => MarkIgated(message, historyEntry));
+                    onSuccess: () => MarkIgated(message, historyEntry),
+                    sourceCallsign: message.FromCallsign);
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -347,7 +348,8 @@ public sealed class MessageService
                     tnc2Packet,
                     beacon.HeardDirect,
                     beacon.Path,
-                    onSuccess: () => MarkIgated(beacon, historyEntry));
+                    onSuccess: () => MarkIgated(beacon, historyEntry),
+                    sourceCallsign: beacon.Callsign);
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -651,31 +653,29 @@ public sealed class MessageService
     /// <summary>
     /// RF→iGate: forward TNC-heard packets when Enable RF to iGate is on and the
     /// configured <see cref="Models.Settings.IgateSubmitMode"/> allows this path.
+    /// Applies equally to messages and beacons (compressed / Mic-E / uncompressed).
     /// Never called for local TX.
     /// </summary>
     private async Task IgateRfHeardAsync(
         string aprsPacket,
         bool heardDirect,
         string? digipeaterPath,
-        Action? onSuccess = null)
+        Action? onSuccess = null,
+        string? sourceCallsign = null)
     {
         try
         {
             var cfg = _settings.Current.AprsIs;
-            if (!IgateSubmitPolicy.Allows(
+            // Prefer TNC-2 parse so used/unused digi '*' and ISS source callsigns
+            // (RS0ISS>…,SGATE / …,RS0ISS*:) are matched for beacons and messages alike.
+            if (!IgateSubmitPolicy.AllowsPacket(
                     cfg.IgateSubmitMode,
-                    heardDirect,
-                    digipeaterPath,
-                    cfg.AllowedIgateDigipeaters))
+                    aprsPacket,
+                    cfg.AllowedIgateDigipeaters,
+                    heardDirectFallback: heardDirect,
+                    digipeaterPathFallback: digipeaterPath,
+                    sourceCallsignFallback: sourceCallsign))
             {
-                // Verbose debug (commented out for now — re-enable for submit-mode troubleshooting):
-                // if (cfg.LogDebugToHistory)
-                // {
-                //     AppendAprsIsHistory(
-                //         $"APRS-IS: iGate skipped by submit mode ({cfg.IgateSubmitMode}) — {TruncatePacket(aprsPacket)}",
-                //         HistoryLineKind.AprsIsDebug);
-                // }
-
                 return;
             }
 
