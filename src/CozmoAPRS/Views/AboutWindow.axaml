@@ -1,0 +1,56 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CozmoAPRS.Views.AboutWindow"
+        Title="About CozmoAPRS"
+        Width="520"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="20">
+        <Button DockPanel.Dock="Bottom"
+                Content="Close"
+                Width="90"
+                HorizontalAlignment="Right"
+                Margin="0,16,0,0"
+                IsDefault="True"
+                IsCancel="True"
+                Click="OnCloseClick" />
+
+        <StackPanel Spacing="12">
+            <TextBlock x:Name="AppTitleText"
+                       FontSize="20"
+                       FontWeight="SemiBold" />
+            <TextBlock x:Name="VersionText"
+                       Opacity="0.8" />
+            <TextBlock Text="Lightweight configurable APRS client for satellite and terrestrial RF operations."
+                       TextWrapping="Wrap"
+                       Opacity="0.9" />
+
+            <Border Background="#1F1F1F"
+                    BorderBrush="#333"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="12"
+                    Margin="0,4,0,0">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="APRS symbol graphics"
+                               FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap"
+                               Opacity="0.9"
+                               Text="Icon artwork uses the aprs.fi high-resolution APRS symbol set by Heikki Hannikainen, OH7LZB (hessu/aprs-symbols). Per-symbol copyright and licensing are documented in that project’s COPYRIGHT.md. If you use these symbols, please provide a pointer to the source:" />
+                    <Button x:Name="SymbolsLinkButton"
+                            Content="https://github.com/hessu/aprs-symbols/"
+                            HorizontalAlignment="Left"
+                            Padding="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="#60A5FA"
+                            Cursor="Hand"
+                            Click="OnSymbolsLinkClick"
+                            ToolTip.Tip="Open hessu/aprs-symbols on GitHub" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </DockPanel>
+</Window>

@@ -6,159 +6,216 @@ using Avalonia.Platform;
 namespace CozmoAPRS.Protocol;
 
 /// <summary>
-/// Practical APRS symbol names + small generated glyph icons (primary <c>/</c> and alternate <c>\</c> tables).
-/// Icons are drawn procedurally so the app does not ship a large sprite sheet.
+/// APRS symbol names + icons from the hessu/aprs-symbols PNG sprite sheets
+/// (primary <c>/</c> and secondary <c>\</c> tables). See
+/// <c>Assets/aprs-symbols/NOTICE.txt</c> and <c>COPYRIGHT.md</c>.
 /// </summary>
 public static class AprsSymbolCatalog
 {
-    private static readonly Dictionary<string, WriteableBitmap> IconCache = new(StringComparer.Ordinal);
+    public const string SymbolsSourceUrl = "https://github.com/hessu/aprs-symbols/";
+    public const string SymbolsAuthor = "Heikki Hannikainen, OH7LZB";
+
+    private const int SheetColumns = 16;
+    private const int SheetRows = 6;
+    private const char FirstCode = '!';
+    private const char LastCode = '~';
+
     private static readonly object Gate = new();
+    private static readonly Dictionary<string, Bitmap> IconCache = new(StringComparer.Ordinal);
+
+    private static Bitmap? _primary24;
+    private static Bitmap? _primary48;
+    private static Bitmap? _secondary24;
+    private static Bitmap? _secondary48;
+    private static Bitmap? _overlay24;
+    private static Bitmap? _overlay48;
+    private static bool _sheetsLoadAttempted;
+    private static bool _sheetsAvailable;
 
     public static string Describe(char table, char code)
     {
         var key = NormalizeKey(table, code);
         if (Names.TryGetValue(key, out var name))
             return $"{key}  {name}";
-        if (Names.TryGetValue("/" + code, out name) && table is '/' or '\\' or (>= '0' and <= '9') or (>= 'A' and <= 'Z'))
+        if (Names.TryGetValue("/" + code, out name) &&
+            table is '/' or '\\' or (>= '0' and <= '9') or (>= 'A' and <= 'Z'))
         {
-            var side = table == '\\' ? "alt" : table is >= '0' and <= '9' or (>= 'A' and <= 'Z') ? $"overlay {table}" : "primary";
+            var side = table == '\\'
+                ? "alt"
+                : table is (>= '0' and <= '9') or (>= 'A' and <= 'Z')
+                    ? $"overlay {table}"
+                    : "primary";
             return $"{table}{code}  {name} ({side})";
         }
 
         return $"{table}{code}";
     }
 
-    public static WriteableBitmap GetIcon(char table, char code, int size = 32)
+    /// <summary>
+    /// Crop the symbol cell from the hessu sprite sheet and scale to <paramref name="size"/>.
+    /// Returns null when assets or the Avalonia imaging platform are unavailable.
+    /// </summary>
+    public static Bitmap? GetIcon(char table, char code, int size = 32)
     {
-        var key = $"{NormalizeKey(table, code)}@{size}";
+        if (code is < FirstCode or > LastCode)
+            return null;
+
+        size = Math.Clamp(size, 8, 128);
+        var cacheKey = $"{table}{code}@{size}";
         lock (Gate)
         {
-            if (IconCache.TryGetValue(key, out var cached))
+            if (IconCache.TryGetValue(cacheKey, out var cached))
                 return cached;
-            var bmp = RenderIcon(table, code, size);
-            IconCache[key] = bmp;
-            return bmp;
+
+            EnsureSheetsLoaded();
+            if (!_sheetsAvailable)
+                return null;
+
+            try
+            {
+                var bmp = RenderFromSheet(table, code, size);
+                if (bmp is not null)
+                    IconCache[cacheKey] = bmp;
+                return bmp;
+            }
+            catch
+            {
+                return null;
+            }
         }
     }
 
     private static string NormalizeKey(char table, char code)
     {
         var t = table == '\\' ? '\\' : '/';
-        // Overlay digits/letters still use primary glyph art keyed by symbol code.
         if (table is (>= '0' and <= '9') or (>= 'A' and <= 'Z'))
             t = '/';
         return $"{t}{code}";
     }
 
-    private static WriteableBitmap RenderIcon(char table, char code, int size)
+    private static void EnsureSheetsLoaded()
     {
-        var bmp = new WriteableBitmap(new PixelSize(size, size), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        var (bg, fg) = ColorsFor(table, code);
-        using (var fb = bmp.Lock())
+        if (_sheetsLoadAttempted)
+            return;
+
+        _sheetsLoadAttempted = true;
+        try
         {
-            unsafe
+            _primary24 = LoadSheet("aprs-symbols-24-0.png");
+            _primary48 = LoadSheet("aprs-symbols-24-0-2x.png");
+            _secondary24 = LoadSheet("aprs-symbols-24-1.png");
+            _secondary48 = LoadSheet("aprs-symbols-24-1-2x.png");
+            _overlay24 = LoadSheet("aprs-symbols-24-2.png");
+            _overlay48 = LoadSheet("aprs-symbols-24-2-2x.png");
+            _sheetsAvailable = _primary24 is not null && _secondary24 is not null;
+        }
+        catch
+        {
+            _sheetsAvailable = false;
+        }
+    }
+
+    private static Bitmap? LoadSheet(string fileName)
+    {
+        var uri = new Uri($"avares://CozmoAPRS/Assets/aprs-symbols/{fileName}");
+        if (!AssetLoader.Exists(uri))
+            return null;
+
+        using var stream = AssetLoader.Open(uri);
+        return new Bitmap(stream);
+    }
+
+    private static Bitmap? RenderFromSheet(char table, char code, int size)
+    {
+        var index = code - FirstCode;
+        var col = index % SheetColumns;
+        var row = index / SheetColumns;
+        if (row < 0 || row >= SheetRows)
+            return null;
+
+        var useHiRes = size > 24;
+        Bitmap? sheet;
+        var isOverlayTable = table is (>= '0' and <= '9') or (>= 'A' and <= 'Z');
+
+        if (table == '\\' || isOverlayTable)
+            sheet = useHiRes ? _secondary48 ?? _secondary24 : _secondary24 ?? _secondary48;
+        else
+            sheet = useHiRes ? _primary48 ?? _primary24 : _primary24 ?? _primary48;
+
+        if (sheet is null)
+            return null;
+
+        var cell = sheet.PixelSize.Width / SheetColumns;
+        if (cell <= 0 || sheet.PixelSize.Height / SheetRows != cell)
+            return null;
+
+        var src = new PixelRect(col * cell, row * cell, cell, cell);
+        var cropped = new CroppedBitmap(sheet, src);
+
+        if (size == cell && !isOverlayTable)
+            return Materialize(cropped, cell);
+
+        var result = ScaleTo(cropped, size);
+
+        // Overlay tables: stamp the overlay character from sheet 2 when available.
+        if (isOverlayTable)
+        {
+            var overlaySheet = useHiRes ? _overlay48 ?? _overlay24 : _overlay24 ?? _overlay48;
+            if (overlaySheet is not null)
             {
-                var ptr = (byte*)fb.Address;
-                var stride = fb.RowBytes;
-                for (var y = 0; y < size; y++)
+                var overlayCell = overlaySheet.PixelSize.Width / SheetColumns;
+                var overlayIndex = table - FirstCode;
+                if (overlayIndex >= 0 && overlayIndex / SheetColumns < SheetRows)
                 {
-                    for (var x = 0; x < size; x++)
-                    {
-                        var on = IsGlyphPixel(table, code, x, y, size);
-                        var c = on ? fg : bg;
-                        var o = y * stride + x * 4;
-                        ptr[o + 0] = c.B;
-                        ptr[o + 1] = c.G;
-                        ptr[o + 2] = c.R;
-                        ptr[o + 3] = 255;
-                    }
+                    var oCol = overlayIndex % SheetColumns;
+                    var oRow = overlayIndex / SheetColumns;
+                    var overlayCrop = new CroppedBitmap(
+                        overlaySheet,
+                        new PixelRect(oCol * overlayCell, oRow * overlayCell, overlayCell, overlayCell));
+                    result = CompositeCentered(result, ScaleTo(overlayCrop, size));
                 }
             }
         }
 
-        return bmp;
+        return result;
     }
 
-    private static (Color bg, Color fg) ColorsFor(char table, char code)
+    private static Bitmap Materialize(CroppedBitmap cropped, int size)
     {
-        var alt = table == '\\' || table is >= '0' and <= '9';
-        return code switch
+        var rt = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        using (var ctx = rt.CreateDrawingContext())
         {
-            '>' or '<' or 'j' or 'k' or 'u' or 'v' => (Color.Parse(alt ? "#1E3A5F" : "#1D4ED8"), Colors.White),
-            '-' or 'h' or 'H' => (Color.Parse("#365314"), Colors.White),
-            's' or 'S' or 'y' or 'Y' => (Color.Parse("#0F766E"), Colors.White),
-            '#' or '&' or 'r' or 'R' or 'n' => (Color.Parse("#7C2D12"), Colors.White),
-            '_' or 'W' or 'w' => (Color.Parse("#1E3A8A"), Colors.White),
-            'O' or '0' or '*' => (Color.Parse("#4C1D95"), Colors.White),
-            'd' => (Color.Parse("#9A3412"), Colors.White),
-            _ => (Color.Parse(alt ? "#334155" : "#1F2937"), Colors.White)
-        };
-    }
-
-    private static bool IsGlyphPixel(char table, char code, int x, int y, int size)
-    {
-        var gx = x * 16 / size;
-        var gy = y * 16 / size;
-
-        // Power boat on alternate table uses ship hull art.
-        if (table == '\\' && code is 's' or 'Y' or 'y')
-        {
-            return (gy is >= 9 and <= 11 && gx is >= 3 and <= 12) ||
-                   (gx == 8 && gy is >= 3 and <= 9) ||
-                   (gy == 4 && gx is >= 7 and <= 10);
+            ctx.DrawImage(cropped, new Rect(0, 0, size, size));
         }
 
-        return code switch
-        {
-            '>' or 'j' or 'k' or 'u' or 'v' =>
-                (gy is >= 7 and <= 10 && gx is >= 3 and <= 12) ||
-                (gy is 11 && gx is >= 4 and <= 6) ||
-                (gy is 11 && gx is >= 9 and <= 11) ||
-                (gy is 6 && gx is >= 5 and <= 11),
-
-            '-' or 'H' or 'h' =>
-                (gy is >= 8 and <= 12 && gx is >= 4 and <= 11) ||
-                (gy is 7 && gx is >= 5 and <= 10) ||
-                (gy is 6 && gx is >= 6 and <= 9) ||
-                (gy is 5 && gx is >= 7 and <= 8),
-
-            'S' or 's' =>
-                Math.Abs(gx - 8) + Math.Abs(gy - 8) <= 3 ||
-                (gy == 8 && gx is >= 2 and <= 14) ||
-                (gx == 8 && gy is >= 3 and <= 13),
-
-            '#' or '&' or 'r' or 'n' =>
-                ((gx == 8 || gy == 8) && gx is >= 3 and <= 12 && gy is >= 3 and <= 12) ||
-                (Math.Abs(gx - gy) <= 1 && gx is >= 4 and <= 11) ||
-                (Math.Abs(gx + gy - 15) <= 1 && gx is >= 4 and <= 11),
-
-            '[' or 'b' =>
-                (Math.Abs(gx - 8) <= 1 && gy is >= 6 and <= 12) ||
-                (Math.Abs(gx - 8) <= 2 && gy is >= 3 and <= 5) ||
-                (gy == 7 && gx is >= 5 and <= 11),
-
-            'O' or '0' or '*' or 'o' =>
-                Dist2(gx, gy, 8, 8) is >= 9 and <= 16,
-
-            'd' =>
-                (gx == 8 && gy is >= 4 and <= 12) ||
-                (gy is >= 5 and <= 10 && Math.Abs(gx - 8) <= (10 - gy) / 2 + 1),
-
-            _ =>
-                (gx is >= 4 and <= 11 && gy is >= 4 and <= 11 &&
-                 !(gx is 4 or 11 && gy is 4 or 11)) ||
-                (Math.Abs(gx - 8) <= 1 && Math.Abs(gy - 8) <= 1)
-        };
+        return rt;
     }
 
-    private static int Dist2(int x, int y, int cx, int cy)
+    private static Bitmap ScaleTo(IImage source, int size)
     {
-        var dx = x - cx;
-        var dy = y - cy;
-        return dx * dx + dy * dy;
+        var rt = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        using (var ctx = rt.CreateDrawingContext())
+        {
+            ctx.DrawImage(source, new Rect(0, 0, size, size));
+        }
+
+        return rt;
     }
 
-    /// <summary>Common primary-table names (APRS 1.01 / aprs.fi community set, abbreviated).</summary>
+    private static Bitmap CompositeCentered(Bitmap under, Bitmap over)
+    {
+        var size = under.PixelSize.Width;
+        var rt = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        using (var ctx = rt.CreateDrawingContext())
+        {
+            ctx.DrawImage(under, new Rect(0, 0, size, size));
+            ctx.DrawImage(over, new Rect(0, 0, size, size));
+        }
+
+        return rt;
+    }
+
+    /// <summary>Common primary/secondary table names (abbreviated community set).</summary>
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
         ["/-"] = "House",
@@ -207,7 +264,7 @@ public static class AprsSymbolCatalog
         ["/A"] = "Box",
         ["/B"] = "BBS",
         ["/C"] = "Canoe",
-        ["/D"] = "DX Cluster", // actually \D often; keep
+        ["/D"] = "DX Cluster",
         ["/E"] = "Event",
         ["/F"] = "Farm",
         ["/G"] = "Gas Station",

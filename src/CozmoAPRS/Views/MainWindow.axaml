@@ -39,6 +39,11 @@
                           Command="{Binding OpenAprsIsConfigCommand}"
                           CommandParameter="{Binding #RootWindow}" />
             </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About CozmoAPRS…"
+                          Command="{Binding OpenAboutCommand}"
+                          CommandParameter="{Binding #RootWindow}" />
+            </MenuItem>
         </Menu>
 
         <Border DockPanel.Dock="Bottom"
@@ -300,23 +305,16 @@
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10">
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="10"
-                                            IsVisible="{Binding HasDetailSymbol}">
-                                    <Border Background="#111"
-                                            CornerRadius="4"
-                                            Padding="4"
-                                            VerticalAlignment="Center">
-                                        <Image Source="{Binding DetailSymbolImage}"
-                                               Width="32"
-                                               Height="32"
-                                               Stretch="Uniform" />
-                                    </Border>
-                                    <TextBlock Text="{Binding DetailSymbolCaption}"
-                                               VerticalAlignment="Center"
-                                               FontSize="13"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
+                                <Border Background="#111"
+                                        CornerRadius="4"
+                                        Padding="4"
+                                        HorizontalAlignment="Left"
+                                        IsVisible="{Binding HasDetailSymbol}">
+                                    <Image Source="{Binding DetailSymbolImage}"
+                                           Width="32"
+                                           Height="32"
+                                           Stretch="Uniform" />
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding DetailFields}"
                                               IsVisible="{Binding HasStructuredDetail}">
                                     <ItemsControl.ItemTemplate>

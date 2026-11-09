@@ -38,9 +38,6 @@ public partial class MainViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasDetailSymbol))]
     private Bitmap? _detailSymbolImage;
 
-    [ObservableProperty]
-    private string _detailSymbolCaption = string.Empty;
-
     public bool HasDetailSymbol => DetailSymbolImage is not null;
 
     [ObservableProperty]
@@ -322,11 +319,8 @@ public partial class MainViewModel : ViewModelBase
 
     private void SetDetailSymbol(AprsBeacon beacon)
     {
-        if (AprsPacketDetail.TryGetBeaconSymbol(beacon, out var table, out var code, out var caption))
-        {
+        if (AprsPacketDetail.TryGetBeaconSymbol(beacon, out var table, out var code, out _))
             DetailSymbolImage = AprsSymbolCatalog.GetIcon(table, code);
-            DetailSymbolCaption = caption;
-        }
         else
             ClearDetailSymbol();
     }
@@ -334,7 +328,6 @@ public partial class MainViewModel : ViewModelBase
     private void ClearDetailSymbol()
     {
         DetailSymbolImage = null;
-        DetailSymbolCaption = string.Empty;
     }
 
     private void ClearStructuredDetail()
@@ -747,6 +740,16 @@ public partial class MainViewModel : ViewModelBase
             _ = _services.AprsIs.ConnectAsync();
         else
             _ = _services.AprsIs.DisconnectAsync();
+    }
+
+    [RelayCommand]
+    private async Task OpenAboutAsync(Window? owner)
+    {
+        var win = new AboutWindow();
+        if (owner is not null)
+            await win.ShowDialog(owner);
+        else
+            win.Show();
     }
 
     private async Task ShowSendMessageAsync(Window? owner, string? prefillTo)

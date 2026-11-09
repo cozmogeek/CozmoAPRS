@@ -77,7 +77,7 @@ public static class AprsPacketDetail
         return fields;
     }
 
-    /// <summary>Symbol icon + caption for the detail header when a position decodes.</summary>
+    /// <summary>Symbol table/code for the detail header icon when a position decodes.</summary>
     public static bool TryGetBeaconSymbol(AprsBeacon beacon, out char table, out char code, out string caption)
     {
         table = AprsCodec.DefaultSymbolTable;
@@ -88,7 +88,8 @@ public static class AprsPacketDetail
 
         table = pos.SymbolTable;
         code = pos.SymbolCode;
-        caption = AprsSymbolCatalog.Describe(table, code);
+        // Table/code only — friendly names stay out of the icon chrome.
+        caption = $"{table}{code}";
         return true;
     }
 
@@ -100,7 +101,7 @@ public static class AprsPacketDetail
         fields.Add(new DetailField
         {
             Label = "Symbol",
-            Value = AprsSymbolCatalog.Describe(pos.SymbolTable, pos.SymbolCode)
+            Value = $"{pos.SymbolTable}{pos.SymbolCode}"
         });
         fields.Add(new DetailField
         {
