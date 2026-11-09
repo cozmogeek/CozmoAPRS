@@ -48,12 +48,12 @@
                          PlaceholderText="RS0ISS,DP0SNX,BJ1SI"
                          IsEnabled="{Binding AllowedDigipeatersEnabled}"
                          Margin="24,4,0,0"
-                         ToolTip.Tip="Comma-separated digipeater callsigns. A packet is iGated if heard direct or if its digi path includes one of these calls." />
+                         ToolTip.Tip="Comma-separated callsigns. A packet is iGated if heard direct, if its digi path includes one of these calls (used or unused), or if its AX.25 source matches (ISS beacons)." />
                 <TextBlock TextWrapping="Wrap"
                            Opacity="0.75"
                            FontSize="12"
                            Margin="24,2,0,0"
-                           Text="Mode 3 matches digipeater path tokens (SSID optional; trailing * ignored), e.g. RS0ISS* or DP0SNX-1." />
+                           Text="Mode 3 matches digi path tokens and source callsign (SSID optional; trailing * ignored), e.g. RS0ISS*, DP0SNX-1, or source RS0ISS-4." />
 
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
