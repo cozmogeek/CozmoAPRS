@@ -10,7 +10,8 @@ public enum TreeCallsignHighlight
     Direct = 1,
 
     /// <summary>
-    /// Digipeated via an iGate allow-list digi (e.g. RS0ISS) and not also direct — yellow.
+    /// Digipeated via a <em>used</em> iGate allow-list digi (e.g. <c>RS0ISS*</c>) — yellow.
+    /// Source on the allow list with unused vias is Direct, not this.
     /// </summary>
     ViaAllowList = 2
 }

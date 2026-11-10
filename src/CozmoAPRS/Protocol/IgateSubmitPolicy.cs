@@ -55,6 +55,7 @@ public static class IgateSubmitPolicy
 
     /// <summary>
     /// True when an allow-list callsign appears in the digi via list (with or without trailing '*').
+    /// Used for RF→iGate eligibility; tree coloring uses <see cref="PathContainsUsedAllowedDigi"/>.
     /// </summary>
     public static bool PathContainsAllowedDigi(string? digipeaterPath, string? allowedDigipeatersCsv)
     {
@@ -67,6 +68,53 @@ public static class IgateSubmitPolicy
             foreach (var allow in allowed)
             {
                 if (CallsignsMatch(token, allow))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when any digipeater via has the used-flag <c>*</c> (packet was repeated).
+    /// Unused vias only (e.g. <c>SGATE,WIDE2-1</c>) do not count.
+    /// </summary>
+    public static bool PathHasUsedDigi(string? digipeaterPath)
+    {
+        if (string.IsNullOrWhiteSpace(digipeaterPath))
+            return false;
+
+        foreach (var part in digipeaterPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (part.EndsWith('*'))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True when an allow-list callsign appears as a <em>used</em> digi (trailing <c>*</c>).
+    /// Source callsign on the allow list does not count — that is not digipeating.
+    /// </summary>
+    public static bool PathContainsUsedAllowedDigi(string? digipeaterPath, string? allowedDigipeatersCsv)
+    {
+        var allowed = ParseCallsignList(allowedDigipeatersCsv);
+        if (allowed.Count == 0 || string.IsNullOrWhiteSpace(digipeaterPath))
+            return false;
+
+        foreach (var part in digipeaterPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!part.EndsWith('*'))
+                continue;
+
+            var call = NormalizeCallToken(part);
+            if (call.Length == 0)
+                continue;
+
+            foreach (var allow in allowed)
+            {
+                if (CallsignsMatch(call, allow))
                     return true;
             }
         }

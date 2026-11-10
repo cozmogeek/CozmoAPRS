@@ -1134,41 +1134,46 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Direct (green) wins over allow-list digi (yellow). Own TX does not highlight.
+    /// Direct/green: empty path or unused vias only (no '*'). Yellow: allow-list digi used ('*').
+    /// Source on the allow list alone is not yellow. Direct wins over yellow. Own TX ignored.
     /// </summary>
     private TreeCallsignHighlight ResolveMessageHighlight(IEnumerable<AprsMessage> messages)
     {
         var allowed = _services.Settings.Current.AprsIs.AllowedIgateDigipeaters;
+        var anyDirect = false;
         var viaAllow = false;
         foreach (var m in messages)
         {
             if (m.IsOutgoing)
                 continue;
-            if (m.HeardDirect)
-                return TreeCallsignHighlight.Direct;
-            if (IgateSubmitPolicy.PathContainsAllowedDigi(m.DigipeaterPath, allowed) ||
-                IgateSubmitPolicy.SourceIsAllowed(m.FromCallsign, allowed))
+            if (m.HeardDirect || !IgateSubmitPolicy.PathHasUsedDigi(m.DigipeaterPath))
+                anyDirect = true;
+            else if (IgateSubmitPolicy.PathContainsUsedAllowedDigi(m.DigipeaterPath, allowed))
                 viaAllow = true;
         }
 
+        if (anyDirect)
+            return TreeCallsignHighlight.Direct;
         return viaAllow ? TreeCallsignHighlight.ViaAllowList : TreeCallsignHighlight.None;
     }
 
     private TreeCallsignHighlight ResolveBeaconHighlight(IEnumerable<AprsBeacon> beacons)
     {
         var allowed = _services.Settings.Current.AprsIs.AllowedIgateDigipeaters;
+        var anyDirect = false;
         var viaAllow = false;
         foreach (var b in beacons)
         {
             if (b.IsOutgoing)
                 continue;
-            if (b.HeardDirect)
-                return TreeCallsignHighlight.Direct;
-            if (IgateSubmitPolicy.PathContainsAllowedDigi(b.Path, allowed) ||
-                IgateSubmitPolicy.SourceIsAllowed(b.Callsign, allowed))
+            if (b.HeardDirect || !IgateSubmitPolicy.PathHasUsedDigi(b.Path))
+                anyDirect = true;
+            else if (IgateSubmitPolicy.PathContainsUsedAllowedDigi(b.Path, allowed))
                 viaAllow = true;
         }
 
+        if (anyDirect)
+            return TreeCallsignHighlight.Direct;
         return viaAllow ? TreeCallsignHighlight.ViaAllowList : TreeCallsignHighlight.None;
     }
 

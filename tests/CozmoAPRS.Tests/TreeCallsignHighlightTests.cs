@@ -1,6 +1,7 @@
 using System.Reflection;
 using CozmoAPRS.Models;
 using CozmoAPRS.Models.Settings;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 using CozmoAPRS.ViewModels;
 using Xunit;
@@ -136,7 +137,7 @@ public class TreeCallsignHighlightTests
     }
 
     [Fact]
-    public void BeaconViaAllowListSource_IsYellow()
+    public void BeaconAllowListSource_UnusedPath_IsGreenDirect()
     {
         var vm = CreateVm();
         var highlight = InvokeBeaconHighlight(vm,
@@ -146,12 +147,54 @@ public class TreeCallsignHighlightTests
                 Callsign = "RS0ISS",
                 Comment = "ARISS",
                 HeardDirect = false,
-                Path = "SGATE,WIDE2-1*",
+                Path = "SGATE,WIDE2-1",
+                IsOutgoing = false
+            }
+        ]);
+
+        // Source on allow list ≠ digipeated; unused vias → direct/green.
+        Assert.Equal(TreeCallsignHighlight.Direct, highlight);
+    }
+
+    [Fact]
+    public void BeaconViaUsedAllowListDigi_IsYellow()
+    {
+        var vm = CreateVm();
+        var highlight = InvokeBeaconHighlight(vm,
+        [
+            new AprsBeacon
+            {
+                Callsign = "N0CALL-9",
+                Comment = "via iss",
+                HeardDirect = false,
+                Path = "RS0ISS*,WIDE2-1",
                 IsOutgoing = false
             }
         ]);
 
         Assert.Equal(TreeCallsignHighlight.ViaAllowList, highlight);
+    }
+
+    [Fact]
+    public void UnusedAllowListDigiInPath_IsGreenNotYellow()
+    {
+        var vm = CreateVm();
+        var highlight = InvokeMessageHighlight(vm,
+        [
+            new AprsMessage
+            {
+                FromCallsign = "W1AW",
+                ToCallsign = "KM7DOS",
+                Body = "unused iss hop",
+                HeardDirect = false,
+                DigipeaterPath = "RS0ISS,WIDE2-1",
+                IsOutgoing = false
+            }
+        ]);
+
+        Assert.Equal(TreeCallsignHighlight.Direct, highlight);
+        Assert.False(IgateSubmitPolicy.PathContainsUsedAllowedDigi("RS0ISS,WIDE2-1", IgateSubmitPolicyDefaults.AllowedDigipeaters));
+        Assert.True(IgateSubmitPolicy.PathContainsAllowedDigi("RS0ISS,WIDE2-1", IgateSubmitPolicyDefaults.AllowedDigipeaters));
     }
 
     [Fact]

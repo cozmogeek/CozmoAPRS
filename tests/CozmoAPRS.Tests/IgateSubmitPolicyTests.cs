@@ -131,4 +131,24 @@ public class IgateSubmitPolicyTests
         Assert.Equal("RS0ISS", IgateSubmitPolicy.NormalizeCallToken("rs0iss*"));
         Assert.Equal("DP0SNX-1", IgateSubmitPolicy.NormalizeCallToken("DP0SNX-1*"));
     }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("SGATE,WIDE2-1", false)]
+    [InlineData("RS0ISS", false)]
+    [InlineData("RS0ISS*", true)]
+    [InlineData("RS0ISS*,WIDE2-1", true)]
+    [InlineData("WIDE1-1*,WIDE2-1*", true)]
+    public void PathHasUsedDigi_RequiresStar(string? path, bool expected) =>
+        Assert.Equal(expected, IgateSubmitPolicy.PathHasUsedDigi(path));
+
+    [Theory]
+    [InlineData("RS0ISS*", true)]
+    [InlineData("RS0ISS-4*", true)]
+    [InlineData("RS0ISS,WIDE2-1", false)]
+    [InlineData("SGATE,WIDE2-1*", false)]
+    [InlineData("WIDE1-1*,RS0ISS*", true)]
+    public void PathContainsUsedAllowedDigi_RequiresUsedAllowListHop(string path, bool expected) =>
+        Assert.Equal(expected, IgateSubmitPolicy.PathContainsUsedAllowedDigi(path, Allow));
 }
