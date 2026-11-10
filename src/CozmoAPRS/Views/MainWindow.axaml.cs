@@ -540,8 +540,9 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm)
             return;
 
-        if (vm.DeleteSelectedCommand.CanExecute(null))
-            vm.DeleteSelectedCommand.Execute(null);
+        // Always remove the whole selected station/thread — never a single list row.
+        if (vm.DeleteSelectedStationCommand.CanExecute(null))
+            vm.DeleteSelectedStationCommand.Execute(null);
 
         e.Handled = true;
     }

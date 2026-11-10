@@ -163,7 +163,13 @@ public partial class MainViewModel : ViewModelBase
         _services.Messages.ItemRemoved += (_, item) =>
             Dispatcher.UIThread.Post(() => RemoveTrafficItem(item));
         _services.Messages.TrafficReset += (_, _) =>
-            Dispatcher.UIThread.Post(RebuildTree);
+        {
+            // Station deletes run on the UI thread — rebuild immediately so the node vanishes.
+            if (Dispatcher.UIThread.CheckAccess())
+                RebuildTree();
+            else
+                Dispatcher.UIThread.Post(RebuildTree);
+        };
         _services.Messages.LogUpdated += (_, _) =>
             Dispatcher.UIThread.Post(() => HistoryUpdated?.Invoke(this, EventArgs.Empty));
 
@@ -626,14 +632,12 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Delete the selected list row, or the selected callsign / thread folder.
-    /// Root section headers are not deletable.
+    /// Delete the selected traffic-list row (single message/beacon) when the list has focus.
+    /// Tree Delete / right-click use <see cref="DeleteStationNode"/> instead.
     /// </summary>
     [RelayCommand]
-    private void DeleteSelected()
+    private void DeleteSelectedTrafficItem()
     {
-        // Prefer deleting the highlighted list row when a conversation is open.
-        // ItemRemoved updates the tree/list incrementally.
         if (SelectedTrafficItem?.Payload is AprsMessage listMsg)
         {
             _services.Messages.DeleteMessage(listMsg);
@@ -641,17 +645,28 @@ public partial class MainViewModel : ViewModelBase
         }
 
         if (SelectedTrafficItem?.Payload is AprsBeacon listBeacon)
-        {
             _services.Messages.DeleteBeacon(listBeacon);
-            return;
-        }
+    }
 
-        var node = SelectedNode;
-        if (node is null || node.NodeKind == "group")
+    /// <summary>
+    /// Delete key on the callsign tree: remove the whole selected station/thread folder,
+    /// never a single list row.
+    /// </summary>
+    [RelayCommand]
+    private void DeleteSelectedStation() => DeleteStationNode(SelectedNode);
+
+    /// <summary>
+    /// Remove every message/beacon under a callsign tree node (Direct / Messages / Outbox / Beacons).
+    /// Root section headers are not deletable.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanDeleteStationNode))]
+    private void DeleteStationNode(TreeNodeViewModel? node)
+    {
+        if (!CanDeleteStationNode(node))
             return;
 
         var deleted = false;
-        switch (node.NodeKind)
+        switch (node!.NodeKind)
         {
             case "direct" when !string.IsNullOrWhiteSpace(node.Callsign):
                 deleted = _services.Messages.DeleteDirectConversation(node.Callsign!) > 0;
@@ -670,14 +685,25 @@ public partial class MainViewModel : ViewModelBase
         if (!deleted)
             return;
 
-        SelectedNode = null;
-        ClearTrafficList();
-        DetailTitle = "Select a conversation, message, or beacon";
-        DetailBody = string.Empty;
-        ClearStructuredDetail();
-        CanReply = false;
-        ReplyCallsign = null;
+        if (ReferenceEquals(SelectedNode, node) ||
+            (SelectedNode is not null &&
+             string.Equals(SelectedNode.StableKey, node.StableKey, StringComparison.Ordinal)))
+        {
+            SelectedNode = null;
+            ClearTrafficList();
+            DetailTitle = "Select a conversation, message, or beacon";
+            DetailBody = string.Empty;
+            ClearStructuredDetail();
+            CanReply = false;
+            ReplyCallsign = null;
+        }
+
+        // MessageService raises TrafficReset (async Post); rebuild now so the node disappears immediately.
+        RebuildTree();
     }
+
+    private static bool CanDeleteStationNode(TreeNodeViewModel? node) =>
+        node is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" };
 
     [RelayCommand]
     private void JumpHistoryToBottom()

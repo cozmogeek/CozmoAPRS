@@ -159,11 +159,19 @@
                             </Style>
                         </TreeView.Styles>
                         <TreeView.KeyBindings>
-                            <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedCommand}" />
+                            <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedStationCommand}" />
                         </TreeView.KeyBindings>
                         <TreeView.ItemTemplate>
-                            <TreeDataTemplate ItemsSource="{Binding Children}">
+                            <TreeDataTemplate ItemsSource="{Binding Children}"
+                                              DataType="vm:TreeNodeViewModel">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <StackPanel.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Delete all messages for this callsign"
+                                                      Command="{Binding #RootWindow.((vm:MainViewModel)DataContext).DeleteStationNodeCommand}"
+                                                      CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </StackPanel.ContextMenu>
                                     <TextBlock Text="{Binding Title}"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"
