@@ -114,7 +114,7 @@ public class TreeCallsignHighlightTests
     }
 
     [Fact]
-    public void OrdinaryDigiPath_NoHighlight()
+    public void OrdinaryDigiPath_NoHighlight_UsesWhiteForeground()
     {
         var vm = CreateVm();
         var highlight = InvokeMessageHighlight(vm,
@@ -131,6 +131,8 @@ public class TreeCallsignHighlightTests
         ]);
 
         Assert.Equal(TreeCallsignHighlight.None, highlight);
+        var node = new TreeNodeViewModel { Highlight = highlight };
+        Assert.Equal(Avalonia.Media.Colors.White, ((Avalonia.Media.SolidColorBrush)node.TitleForeground).Color);
     }
 
     [Fact]

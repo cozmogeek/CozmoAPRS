@@ -3,7 +3,7 @@ namespace CozmoAPRS.ViewModels;
 /// <summary>Callsign color in the left traffic tree.</summary>
 public enum TreeCallsignHighlight
 {
-    /// <summary>Default theme foreground (no special RF path).</summary>
+    /// <summary>Default white foreground (no special RF path).</summary>
     None = 0,
 
     /// <summary>At least one RX packet was heard direct (empty digi path) — green.</summary>

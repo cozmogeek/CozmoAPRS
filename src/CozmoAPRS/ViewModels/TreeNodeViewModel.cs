@@ -7,6 +7,9 @@ namespace CozmoAPRS.ViewModels;
 
 public partial class TreeNodeViewModel : ViewModelBase
 {
+    private static readonly IBrush DefaultCallsignBrush =
+        new SolidColorBrush(Colors.White);
+
     private static readonly IBrush DirectHeardBrush =
         new SolidColorBrush(Color.Parse("#22C55E")); // green
 
@@ -29,12 +32,12 @@ public partial class TreeNodeViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(TitleForeground))]
     private TreeCallsignHighlight _highlight;
 
-    /// <summary>Green / yellow when highlighted; null keeps the theme default.</summary>
-    public IBrush? TitleForeground => Highlight switch
+    /// <summary>White by default; green = direct; yellow = allow-list digi.</summary>
+    public IBrush TitleForeground => Highlight switch
     {
         TreeCallsignHighlight.Direct => DirectHeardBrush,
         TreeCallsignHighlight.ViaAllowList => ViaAllowListBrush,
-        _ => null
+        _ => DefaultCallsignBrush
     };
 
     /// <summary>Latest known APRS symbol for this callsign (shown right of the title).</summary>
