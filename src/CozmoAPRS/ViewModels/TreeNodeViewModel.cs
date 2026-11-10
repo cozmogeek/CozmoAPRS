@@ -7,6 +7,12 @@ namespace CozmoAPRS.ViewModels;
 
 public partial class TreeNodeViewModel : ViewModelBase
 {
+    private static readonly IBrush DirectHeardBrush =
+        new SolidColorBrush(Color.Parse("#22C55E")); // green
+
+    private static readonly IBrush ViaAllowListBrush =
+        new SolidColorBrush(Color.Parse("#EAB308")); // yellow
+
     [ObservableProperty]
     private string _title = string.Empty;
 
@@ -17,13 +23,19 @@ public partial class TreeNodeViewModel : ViewModelBase
     private bool _isExpanded = true;
 
     /// <summary>
-    /// Bold callsign/thread nodes when any heard (RX) child was direct RF (empty digi path).
+    /// RF-path highlight for callsign/thread nodes (green = direct, yellow = allow-list digi).
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TitleFontWeight))]
-    private bool _emphasizeDirect;
+    [NotifyPropertyChangedFor(nameof(TitleForeground))]
+    private TreeCallsignHighlight _highlight;
 
-    public FontWeight TitleFontWeight => EmphasizeDirect ? FontWeight.Bold : FontWeight.Normal;
+    /// <summary>Green / yellow when highlighted; null keeps the theme default.</summary>
+    public IBrush? TitleForeground => Highlight switch
+    {
+        TreeCallsignHighlight.Direct => DirectHeardBrush,
+        TreeCallsignHighlight.ViaAllowList => ViaAllowListBrush,
+        _ => null
+    };
 
     /// <summary>Latest known APRS symbol for this callsign (shown right of the title).</summary>
     [ObservableProperty]

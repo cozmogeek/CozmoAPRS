@@ -165,7 +165,7 @@
                             <TreeDataTemplate ItemsSource="{Binding Children}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding Title}"
-                                               FontWeight="{Binding TitleFontWeight}"
+                                               Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"
                                                VerticalAlignment="Center" />
                                     <Image Source="{Binding SymbolImage}"

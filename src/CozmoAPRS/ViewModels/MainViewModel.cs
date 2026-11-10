@@ -773,7 +773,13 @@ public partial class MainViewModel : ViewModelBase
         else
             win.Show();
 
-        if (!accepted || !vm.ConnectionSettingsChanged)
+        if (!accepted)
+            return;
+
+        // Allow-list digipeater changes affect tree callsign colors even when connect settings are unchanged.
+        RebuildTree();
+
+        if (!vm.ConnectionSettingsChanged)
             return;
 
         if (_services.Settings.Current.AprsIs.ConnectAutomatically && _services.AprsIs.IsEnabled)
@@ -1028,14 +1034,14 @@ public partial class MainViewModel : ViewModelBase
         }
 
         var title = $"{displayKey}  ({ordered.Count})";
-        var emphasize = ordered.Any(m => !m.IsOutgoing && m.HeardDirect);
+        var highlight = ResolveMessageHighlight(ordered);
         var detail = BuildThreadDetail(ordered);
         var symbol = ResolveSymbolImage(symbolCallsign);
 
         if (existing is not null)
         {
             existing.Title = title;
-            existing.EmphasizeDirect = emphasize;
+            existing.Highlight = highlight;
             existing.Detail = detail;
             existing.SymbolImage = symbol;
             return;
@@ -1049,7 +1055,7 @@ public partial class MainViewModel : ViewModelBase
             StableKey = stableKey,
             IsExpanded = false,
             Detail = detail,
-            EmphasizeDirect = emphasize,
+            Highlight = highlight,
             SymbolImage = symbol
         });
     }
@@ -1078,13 +1084,13 @@ public partial class MainViewModel : ViewModelBase
         }
 
         var title = $"{callsign}  ({ordered.Count})";
-        var emphasize = ordered.Any(b => !b.IsOutgoing && b.HeardDirect);
+        var highlight = ResolveBeaconHighlight(ordered);
         var symbol = ResolveSymbolImage(callsign);
 
         if (existing is not null)
         {
             existing.Title = title;
-            existing.EmphasizeDirect = emphasize;
+            existing.Highlight = highlight;
             existing.SymbolImage = symbol;
             return;
         }
@@ -1096,9 +1102,48 @@ public partial class MainViewModel : ViewModelBase
             Callsign = callsign,
             StableKey = stableKey,
             IsExpanded = false,
-            EmphasizeDirect = emphasize,
+            Highlight = highlight,
             SymbolImage = symbol
         });
+    }
+
+    /// <summary>
+    /// Direct (green) wins over allow-list digi (yellow). Own TX does not highlight.
+    /// </summary>
+    private TreeCallsignHighlight ResolveMessageHighlight(IEnumerable<AprsMessage> messages)
+    {
+        var allowed = _services.Settings.Current.AprsIs.AllowedIgateDigipeaters;
+        var viaAllow = false;
+        foreach (var m in messages)
+        {
+            if (m.IsOutgoing)
+                continue;
+            if (m.HeardDirect)
+                return TreeCallsignHighlight.Direct;
+            if (IgateSubmitPolicy.PathContainsAllowedDigi(m.DigipeaterPath, allowed) ||
+                IgateSubmitPolicy.SourceIsAllowed(m.FromCallsign, allowed))
+                viaAllow = true;
+        }
+
+        return viaAllow ? TreeCallsignHighlight.ViaAllowList : TreeCallsignHighlight.None;
+    }
+
+    private TreeCallsignHighlight ResolveBeaconHighlight(IEnumerable<AprsBeacon> beacons)
+    {
+        var allowed = _services.Settings.Current.AprsIs.AllowedIgateDigipeaters;
+        var viaAllow = false;
+        foreach (var b in beacons)
+        {
+            if (b.IsOutgoing)
+                continue;
+            if (b.HeardDirect)
+                return TreeCallsignHighlight.Direct;
+            if (IgateSubmitPolicy.PathContainsAllowedDigi(b.Path, allowed) ||
+                IgateSubmitPolicy.SourceIsAllowed(b.Callsign, allowed))
+                viaAllow = true;
+        }
+
+        return viaAllow ? TreeCallsignHighlight.ViaAllowList : TreeCallsignHighlight.None;
     }
 
     private static void InsertSortedByCallsign(ObservableCollection<TreeNodeViewModel> children, TreeNodeViewModel node)
@@ -1275,7 +1320,7 @@ public partial class MainViewModel : ViewModelBase
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect),
+                Highlight = ResolveMessageHighlight(ordered),
                 SymbolImage = ResolveSymbolImage(group.Key)
             });
         }
@@ -1305,7 +1350,7 @@ public partial class MainViewModel : ViewModelBase
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                EmphasizeDirect = ordered.Any(m => !m.IsOutgoing && m.HeardDirect),
+                Highlight = ResolveMessageHighlight(ordered),
                 SymbolImage = ResolveSymbolImage(symbolCall)
             });
         }
@@ -1326,7 +1371,7 @@ public partial class MainViewModel : ViewModelBase
                 Callsign = beaconGroup.Key,
                 StableKey = key,
                 IsExpanded = false,
-                EmphasizeDirect = ordered.Any(b => !b.IsOutgoing && b.HeardDirect),
+                Highlight = ResolveBeaconHighlight(ordered),
                 SymbolImage = ResolveSymbolImage(beaconGroup.Key)
             });
         }
