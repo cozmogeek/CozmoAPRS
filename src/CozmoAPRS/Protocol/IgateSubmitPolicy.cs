@@ -199,6 +199,44 @@ public static class IgateSubmitPolicy
     }
 
     /// <summary>
+    /// Build the APRS-IS RF→iGate wire line: append <c>,qAR,IGATECALL</c> so servers do not
+    /// rewrite own-call RF echoes to <c>TCPIP*,qAC</c> (see aprs-is.net q-algorithm / IGate Details).
+    /// Returns null when the packet must not be gated (TCPIP/TCPXX/RFONLY/NOGATE, or bad header).
+    /// </summary>
+    public static string? FormatRfIgateSubmitLine(string? tnc2Packet, string? igateCallsign)
+    {
+        if (string.IsNullOrWhiteSpace(tnc2Packet) || string.IsNullOrWhiteSpace(igateCallsign))
+            return null;
+
+        var line = tnc2Packet.TrimEnd('\r', '\n');
+        var gt = line.IndexOf('>');
+        var colon = gt > 0 ? line.IndexOf(':', gt + 1) : -1;
+        if (gt <= 0 || colon < 0)
+            return null;
+
+        var header = line[..colon];
+        var info = line[colon..]; // includes ':'
+
+        // Never re-gate internet / RFONLY / NOGATE traffic.
+        if (header.Contains("TCPIP", StringComparison.OrdinalIgnoreCase) ||
+            header.Contains("TCPXX", StringComparison.OrdinalIgnoreCase) ||
+            header.Contains("RFONLY", StringComparison.OrdinalIgnoreCase) ||
+            header.Contains("NOGATE", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        // Already has a q-construct — leave as-is (should not appear on RF, but be safe).
+        if (header.Contains(",qA", StringComparison.OrdinalIgnoreCase))
+            return line;
+
+        var igate = NormalizeCallToken(igateCallsign);
+        if (igate.Length == 0)
+            return null;
+
+        // Bidirectional RF client → qAR (not receive-only qAO).
+        return $"{header},qAR,{igate}{info}";
+    }
+
+    /// <summary>
     /// Split a TNC-2 monitor line into source and digipeater via list.
     /// Format: <c>SOURCE&gt;DEST[,VIA…]:info</c> (Mic-E/compressed info may contain binary-ish chars).
     /// </summary>

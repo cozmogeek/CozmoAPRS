@@ -263,7 +263,17 @@ public sealed class AprsIsService : IAprsIsService
 
         try
         {
-            var line = aprsPacket.TrimEnd('\r', '\n') + "\r\n";
+            // Must append qAR,IGATECALL. Without it, aprs-is.net rewrites FROMCALL==login
+            // packets to TCPIP*,qAC and the RF digipeat path (e.g. RS0ISS*) is lost/rejected.
+            var igateCall = _settings.Current.Aprs.Callsign;
+            var gated = IgateSubmitPolicy.FormatRfIgateSubmitLine(aprsPacket, igateCall);
+            if (gated is null)
+            {
+                RaiseIgateSkipOnce("APRS-IS: iGate skipped — packet not eligible (TCPIP/RFONLY/NOGATE or bad header).");
+                return false;
+            }
+
+            var line = gated + "\r\n";
             if (line.Length > 512)
             {
                 RaiseError("APRS-IS: iGate skipped — packet exceeds 512-byte TNC-2 limit.");
@@ -272,7 +282,7 @@ public sealed class AprsIsService : IAprsIsService
 
             await WriteRawAsync(Encoding.ASCII.GetBytes(line), cancellationToken).ConfigureAwait(false);
             _lastIgateSkipError = null;
-            RaiseDebug($"APRS-IS: iGate submit — {TruncateForLog(aprsPacket)}");
+            RaiseDebug($"APRS-IS: iGate submit — {TruncateForLog(gated)}");
             return true;
         }
         catch (Exception ex)

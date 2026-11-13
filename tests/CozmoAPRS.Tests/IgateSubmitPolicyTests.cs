@@ -132,6 +132,32 @@ public class IgateSubmitPolicyTests
         Assert.Equal("DP0SNX-1", IgateSubmitPolicy.NormalizeCallToken("DP0SNX-1*"));
     }
 
+    [Fact]
+    public void FormatRfIgateSubmitLine_AppendsQarWithIgateCall()
+    {
+        const string heard = "KM7DOS>APZCOZ,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
+        var wire = IgateSubmitPolicy.FormatRfIgateSubmitLine(heard, "KM7DOS");
+        Assert.Equal(
+            "KM7DOS>APZCOZ,RS0ISS*,DP0SNX,qAR,KM7DOS:=4903.50N\\07201.75W-hi",
+            wire);
+    }
+
+    [Fact]
+    public void FormatRfIgateSubmitLine_RejectsTcpipAndRfonly()
+    {
+        Assert.Null(IgateSubmitPolicy.FormatRfIgateSubmitLine(
+            "KM7DOS>APRS,TCPIP*::CQ       :hi{01", "KM7DOS"));
+        Assert.Null(IgateSubmitPolicy.FormatRfIgateSubmitLine(
+            "W1AW>APRS,RFONLY:=pos", "KM7DOS"));
+    }
+
+    [Fact]
+    public void FormatRfIgateSubmitLine_LeavesExistingQConstruct()
+    {
+        const string already = "W1AW>APRS,WIDE1-1*,qAR,N0CALL-10:=pos";
+        Assert.Equal(already, IgateSubmitPolicy.FormatRfIgateSubmitLine(already, "KM7DOS"));
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
