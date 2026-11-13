@@ -6,12 +6,21 @@ namespace CozmoAPRS.Tests;
 
 public class AprsTocallLookupTests
 {
+    public AprsTocallLookupTests()
+    {
+        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var seed = Path.Combine(repo, "src", "CozmoAPRS", "Assets", "aprs-deviceid", "tocalls.yaml");
+        Assert.True(File.Exists(seed), seed);
+        AprsTocallLookup.ReplaceCatalog(AprsDeviceIdCatalog.ParseYaml(File.ReadAllText(seed)));
+    }
+
     [Theory]
     [InlineData("APK003", "APK003 (Kenwood TH-D72)")]
     [InlineData("APDR16", "APDR16 (APRSdroid)")]
-    [InlineData("APDW16", "APDW16 (Dire Wolf)")]
-    [InlineData("APWW19", "APWW19 (APRSISCE/32)")]
-    [InlineData("APRS", "APRS (Generic APRS)")]
+    [InlineData("APDW16", "APDW16 (WB2OSZ DireWolf)")]
+    [InlineData("APWW19", "APWW19 (KJ4ERJ APRSIS32)")]
+    [InlineData("APRS", "APRS")]
+    [InlineData("APZCOZ", "APZCOZ (CozmoAPRS, temporary)")]
     [InlineData("XYZ123", "XYZ123")]
     public void Format_ResolvesKnownAndFallsBack(string tocall, string expected) =>
         Assert.Equal(expected, AprsTocallLookup.Format(tocall));
@@ -19,6 +28,13 @@ public class AprsTocallLookupTests
 
 public class AprsPacketDetailTests
 {
+    public AprsPacketDetailTests()
+    {
+        var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var seed = Path.Combine(repo, "src", "CozmoAPRS", "Assets", "aprs-deviceid", "tocalls.yaml");
+        AprsTocallLookup.ReplaceCatalog(AprsDeviceIdCatalog.ParseYaml(File.ReadAllText(seed)));
+    }
+
     [Fact]
     public void MessageFields_IncludeFromToBodyPathAndApp()
     {
@@ -63,6 +79,16 @@ public class AprsPacketDetailTests
         Assert.Contains(fields, f => f.Label == "Lat" && f.Value.Contains("4903.50N", StringComparison.Ordinal));
         Assert.Contains(fields, f => f.Label == "Lon" && f.Value.Contains("07201.75W", StringComparison.Ordinal));
         Assert.Contains(fields, f => f.Label == "Comment" && f.Value == "CozmoAPRS");
-        Assert.Contains(fields, f => f.Label == "App ID" && f.Value.Contains("Generic APRS", StringComparison.Ordinal));
+        Assert.Contains(fields, f => f.Label == "App ID" && f.Value == "APRS");
+    }
+}
+
+public class AprsIdentityTests
+{
+    [Fact]
+    public void TxDestination_IsTemporaryApzcoz()
+    {
+        Assert.Equal("APZCOZ", AprsIdentity.TxDestinationTocall);
+        Assert.Contains("temporary", AprsIdentity.TxDestinationDisplayName, StringComparison.OrdinalIgnoreCase);
     }
 }

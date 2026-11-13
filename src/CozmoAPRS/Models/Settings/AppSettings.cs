@@ -35,4 +35,10 @@ public sealed class AppSettings
     /// When true, the traffic tree hides digipeated-only RX (keeps HeardDirect and local TX/outbox).
     /// </summary>
     public bool OnlyShowDirectPackets { get; set; }
+
+    /// <summary>
+    /// UTC time of the last successful aprs-deviceid <c>tocalls.yaml</c> download.
+    /// Null until the first refresh; drives the 7-day + random-offset refresh schedule.
+    /// </summary>
+    public DateTimeOffset? AprsDeviceIdLastFetchUtc { get; set; }
 }

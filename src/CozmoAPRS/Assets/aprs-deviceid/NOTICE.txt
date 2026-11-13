@@ -1,0 +1,3 @@
+﻿APRS device identification database (tocalls.yaml)
+Source: https://github.com/aprsorg/aprs-deviceid
+License: CC BY-SA 2.0 — http://creativecommons.org/licenses/by-sa/2.0/

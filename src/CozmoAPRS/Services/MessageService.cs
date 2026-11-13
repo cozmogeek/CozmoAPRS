@@ -211,7 +211,7 @@ public sealed class MessageService
 
         var msgId = AllocateMessageId();
         var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
-        const string destination = "APRS";
+        var destination = AprsIdentity.TxDestinationTocall;
         var infoBytes = AprsCodec.BuildMessageInfo(toCallsign, body, msgId);
         var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
         var rawPacket = string.IsNullOrWhiteSpace(digiPath)
@@ -260,7 +260,7 @@ public sealed class MessageService
             comment ?? (string.IsNullOrWhiteSpace(aprs.BeaconComment) ? "CozmoAPRS" : aprs.BeaconComment));
         if (string.IsNullOrWhiteSpace(beaconComment))
             beaconComment = "CozmoAPRS";
-        const string destination = "APRS";
+        var destination = AprsIdentity.TxDestinationTocall;
         var infoBytes = AprsCodec.BuildPositionInfo(
             location,
             beaconComment,
@@ -751,8 +751,11 @@ public sealed class MessageService
                 ? AprsTxPath.Resolve(_settings.Current.Aprs)
                 : message.DigipeaterPath);
         var info = AprsCodec.BuildMessageInfo(message.ToCallsign, message.Body, message.MessageId);
+        var dest = string.IsNullOrWhiteSpace(message.Destination)
+            ? AprsIdentity.TxDestinationTocall
+            : message.Destination.Trim();
         return Ax25Codec.EncodeUiFrame(
-            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse(dest),
             Ax25Address.Parse(message.FromCallsign),
             digis,
             info);
@@ -770,8 +773,11 @@ public sealed class MessageService
             beacon.Comment,
             aprs.ResolveSymbolTable(),
             aprs.ResolveSymbolCode());
+        var dest = string.IsNullOrWhiteSpace(beacon.Destination)
+            ? AprsIdentity.TxDestinationTocall
+            : beacon.Destination.Trim();
         return Ax25Codec.EncodeUiFrame(
-            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse(dest),
             Ax25Address.Parse(beacon.Callsign),
             digis,
             info);

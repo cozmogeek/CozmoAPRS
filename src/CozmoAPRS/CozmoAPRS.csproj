@@ -30,14 +30,12 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="System.IO.Ports" Version="10.0.14" />
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
   </ItemGroup>
 
   <!--
     Ensure CompileAvaloniaXaml runs even when CoreCompile is considered up-to-date in some IDE flows.
     Without it, AvaloniaXamlLoader.Load(this) remains a throwing stub ("No precompiled XAML found").
   -->
-  <Target Name="EnsureAvaloniaXamlCompiled"
-          AfterTargets="Build"
-          DependsOnTargets="CompileAvaloniaXaml"
-          Condition="'$(DesignTimeBuild)' != 'true' AND '$(EnableAvaloniaXamlCompilation)' != 'false'" />
+  <Target Name="EnsureAvaloniaXamlCompiled" AfterTargets="Build" DependsOnTargets="CompileAvaloniaXaml" Condition="'$(DesignTimeBuild)' != 'true' AND '$(EnableAvaloniaXamlCompilation)' != 'false'" />
 </Project>

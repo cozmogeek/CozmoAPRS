@@ -7,6 +7,7 @@ public sealed class AppServices : IAsyncDisposable
     public IKissTncService Tnc { get; }
     public IAprsIsService AprsIs { get; }
     public MessageService Messages { get; }
+    public AprsDeviceIdService DeviceIds { get; }
 
     public AppServices()
     {
@@ -14,6 +15,7 @@ public sealed class AppServices : IAsyncDisposable
         Tnc = new KissTncService(Settings);
         AprsIs = new AprsIsService(Settings);
         Messages = new MessageService(Settings, Tnc, AprsIs);
+        DeviceIds = new AprsDeviceIdService(Settings);
     }
 
     /// <summary>Test / custom composition (pre-built messaging stack).</summary>
@@ -21,17 +23,20 @@ public sealed class AppServices : IAsyncDisposable
         SettingsService settings,
         IKissTncService tnc,
         IAprsIsService aprsIs,
-        MessageService messages)
+        MessageService messages,
+        AprsDeviceIdService? deviceIds = null)
     {
         Settings = settings;
         Tnc = tnc;
         AprsIs = aprsIs;
         Messages = messages;
+        DeviceIds = deviceIds ?? new AprsDeviceIdService(settings);
     }
 
     public async Task StartAsync()
     {
         Messages.AppendSessionStarted();
+        DeviceIds.Start();
 
         if (Settings.Current.Tnc.AutoReconnect)
         {
@@ -48,6 +53,7 @@ public sealed class AppServices : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         try { Messages.SaveToDisk(); } catch { /* ignore flush errors on shutdown */ }
+        await DeviceIds.DisposeAsync().ConfigureAwait(false);
         await Tnc.DisposeAsync().ConfigureAwait(false);
         await AprsIs.DisposeAsync().ConfigureAwait(false);
     }
