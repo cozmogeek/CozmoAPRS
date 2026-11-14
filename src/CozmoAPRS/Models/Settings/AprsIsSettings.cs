@@ -12,6 +12,26 @@ public sealed class AprsIsSettings
     /// </summary>
     public bool EnableRfToIgate { get; set; } = true;
 
+    /// <summary>
+    /// Optional APRS-IS login / qAR callsign-SSID. When blank, uses the RF callsign
+    /// from APRS Config. Use a different SSID than RF TX (e.g. KM7DOS-10 while RF is
+    /// KM7DOS) so servers keep digipeat path + qAR on own-station RF echoes — aprsc
+    /// forces TCPIP*,qAC whenever FROMCALL equals the verified login.
+    /// </summary>
+    public string LoginCallsign { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Callsign used for APRS-IS <c>user</c> login and <c>,qAR,IGATECALL</c>.
+    /// Prefers <see cref="LoginCallsign"/> when set; otherwise <paramref name="rfCallsign"/>.
+    /// </summary>
+    public string ResolveLoginCallsign(string? rfCallsign)
+    {
+        var login = LoginCallsign?.Trim() ?? string.Empty;
+        if (login.Length > 0)
+            return login.ToUpperInvariant();
+        return (rfCallsign ?? string.Empty).Trim().ToUpperInvariant();
+    }
+
     /// <summary>Which RF-heard packets are eligible for RF→iGate (when EnableRfToIgate is on).</summary>
     public IgateSubmitMode IgateSubmitMode { get; set; } = IgateSubmitMode.DirectOrListedDigis;
 

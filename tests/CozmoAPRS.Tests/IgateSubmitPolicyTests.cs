@@ -143,6 +143,17 @@ public class IgateSubmitPolicyTests
     }
 
     [Fact]
+    public void FormatRfIgateSubmitLine_UsesDistinctLoginSsidForQar()
+    {
+        // aprsc forces TCPIP*,qAC when FROMCALL==login; login as -10 keeps digi+qAR.
+        const string heard = "KM7DOS>APZCOZ,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
+        var wire = IgateSubmitPolicy.FormatRfIgateSubmitLine(heard, "KM7DOS-10");
+        Assert.Equal(
+            "KM7DOS>APZCOZ,RS0ISS*,DP0SNX,qAR,KM7DOS-10:=4903.50N\\07201.75W-hi",
+            wire);
+    }
+
+    [Fact]
     public void FormatRfIgateSubmitLine_RejectsTcpipAndRfonly()
     {
         Assert.Null(IgateSubmitPolicy.FormatRfIgateSubmitLine(

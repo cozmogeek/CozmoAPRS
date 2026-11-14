@@ -116,7 +116,7 @@ public sealed class AprsIsService : IAprsIsService
         }
 
         var cfg = _settings.Current.AprsIs;
-        var callsign = _settings.Current.Aprs.Callsign.Trim().ToUpperInvariant();
+        var callsign = cfg.ResolveLoginCallsign(_settings.Current.Aprs.Callsign);
 
         // Tear down without CancelPendingReconnect — auto-reconnect calls us with its CTS.
         await TeardownSessionAsync(logDisconnect: false, reason: null).ConfigureAwait(false);
@@ -263,9 +263,11 @@ public sealed class AprsIsService : IAprsIsService
 
         try
         {
-            // Must append qAR,IGATECALL. Without it, aprs-is.net rewrites FROMCALL==login
-            // packets to TCPIP*,qAC and the RF digipeat path (e.g. RS0ISS*) is lost/rejected.
-            var igateCall = _settings.Current.Aprs.Callsign;
+            // Append qAR,IGATECALL (login callsign). aprsc still forces TCPIP*,qAC when
+            // FROMCALL equals the verified login — use a different LoginCallsign SSID so
+            // digipeated own-station RF echoes keep path + qAR (see parse_qc.c).
+            var igateCall = _settings.Current.AprsIs.ResolveLoginCallsign(
+                _settings.Current.Aprs.Callsign);
             var gated = IgateSubmitPolicy.FormatRfIgateSubmitLine(aprsPacket, igateCall);
             if (gated is null)
             {
@@ -421,6 +423,13 @@ public sealed class AprsIsService : IAprsIsService
         if (!AprsSettings.IsUsableStationCallsign(_settings.Current.Aprs.Callsign))
         {
             reason = "APRS-IS: set a real callsign in APRS Config before connecting (not blank or N0CALL).";
+            return false;
+        }
+
+        var loginCall = _settings.Current.AprsIs.ResolveLoginCallsign(_settings.Current.Aprs.Callsign);
+        if (!AprsSettings.IsUsableStationCallsign(loginCall))
+        {
+            reason = "APRS-IS: login callsign is blank or N0CALL — set APRS-IS Login Callsign or APRS Config callsign.";
             return false;
         }
 

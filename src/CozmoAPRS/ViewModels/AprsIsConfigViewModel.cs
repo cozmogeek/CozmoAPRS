@@ -26,6 +26,9 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private string _allowedIgateDigipeaters = IgateSubmitPolicy.DefaultAllowedDigipeaters;
 
     [ObservableProperty]
+    private string _loginCallsign = string.Empty;
+
+    [ObservableProperty]
     private string _passcode = string.Empty;
 
     [ObservableProperty]
@@ -106,6 +109,8 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private void GeneratePasscode()
     {
         ValidationError = null;
+        // Passcode is for the base callsign (APRS Config). Same code works for any
+        // LoginCallsign SSID of that call (aprsc verifies against base call).
         var callsign = _settings.Current.Aprs.Callsign;
         if (!AprsPasscode.TryGenerate(callsign, out var code))
         {
@@ -125,6 +130,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         AllowedIgateDigipeaters = string.IsNullOrWhiteSpace(cfg.AllowedIgateDigipeaters)
             ? IgateSubmitPolicy.DefaultAllowedDigipeaters
             : cfg.AllowedIgateDigipeaters;
+        LoginCallsign = cfg.LoginCallsign ?? string.Empty;
         Passcode = cfg.Passcode;
         SelectedServer = cfg.SelectedServer;
         ServerPort = cfg.ServerPort;
@@ -171,6 +177,22 @@ public partial class AprsIsConfigViewModel : ViewModelBase
             return false;
         }
 
+        if (!string.IsNullOrWhiteSpace(LoginCallsign) &&
+            !AprsSettings.IsUsableStationCallsign(LoginCallsign))
+        {
+            error = "APRS-IS login callsign cannot be blank or N0CALL.";
+            ValidationError = error;
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(LoginCallsign) &&
+            !AprsPasscode.TryGenerate(LoginCallsign, out _))
+        {
+            error = "APRS-IS login callsign must contain only letters, digits, and '-'.";
+            ValidationError = error;
+            return false;
+        }
+
         var next = CaptureSnapshot();
         if (next.Equals(_original))
         {
@@ -182,6 +204,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         cfg.EnableRfToIgate = next.EnableRfToIgate;
         cfg.IgateSubmitMode = next.IgateSubmitMode;
         cfg.AllowedIgateDigipeaters = next.AllowedIgateDigipeaters;
+        cfg.LoginCallsign = next.LoginCallsign;
         cfg.Passcode = next.Passcode;
         cfg.SelectedServer = next.SelectedServer;
         cfg.ServerPort = next.ServerPort;
@@ -205,6 +228,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         string.IsNullOrWhiteSpace(AllowedIgateDigipeaters)
             ? IgateSubmitPolicy.DefaultAllowedDigipeaters
             : AllowedIgateDigipeaters.Trim(),
+        string.IsNullOrWhiteSpace(LoginCallsign) ? string.Empty : LoginCallsign.Trim().ToUpperInvariant(),
         Passcode.Trim(),
         SelectedServer.Trim(),
         ServerPort,
@@ -217,6 +241,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         bool EnableRfToIgate,
         IgateSubmitMode IgateSubmitMode,
         string AllowedIgateDigipeaters,
+        string LoginCallsign,
         string Passcode,
         string SelectedServer,
         int ServerPort,
@@ -229,6 +254,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
             !string.Equals(SelectedServer, other.SelectedServer, StringComparison.Ordinal) ||
             ServerPort != other.ServerPort ||
             !string.Equals(Passcode, other.Passcode, StringComparison.Ordinal) ||
+            !string.Equals(LoginCallsign, other.LoginCallsign, StringComparison.Ordinal) ||
             ConnectAutomatically != other.ConnectAutomatically;
     }
 }

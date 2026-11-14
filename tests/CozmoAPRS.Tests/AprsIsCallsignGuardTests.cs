@@ -64,4 +64,19 @@ public class AprsIsCallsignGuardTests
         Assert.False(aprsIs.CanAttemptConnect(out var reason));
         Assert.Contains("passcode", reason, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void ResolveLoginCallsign_FallsBackToRfCallsign()
+    {
+        var cfg = new AprsIsSettings { LoginCallsign = "" };
+        Assert.Equal("KM7DOS", cfg.ResolveLoginCallsign("KM7DOS"));
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("km7dos-10"));
+    }
+
+    [Fact]
+    public void ResolveLoginCallsign_PrefersExplicitLogin()
+    {
+        var cfg = new AprsIsSettings { LoginCallsign = "km7dos-10" };
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("KM7DOS"));
+    }
 }

@@ -4,7 +4,7 @@
         x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
         x:DataType="vm:AprsIsConfigViewModel"
         Title="APRS-IS Config"
-        Width="540" Height="640"
+        Width="540" Height="720"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -55,6 +55,15 @@
                            Margin="24,2,0,0"
                            Text="Mode 3 matches digi path tokens and source callsign (SSID optional; trailing * ignored), e.g. RS0ISS*, DP0SNX-1, or source RS0ISS-4." />
 
+                <TextBlock Text="APRS-IS login callsign (optional)" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBox Text="{Binding LoginCallsign}"
+                         PlaceholderText="e.g. KM7DOS-10 (blank = same as APRS Config)"
+                         ToolTip.Tip="Used for APRS-IS user login and ,qAR,IGATECALL. Leave blank to use the RF callsign from APRS Config." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="aprsc forces TCPIP*,qAC whenever FROMCALL equals the verified login — digipeat path and qAR are wiped. To keep RF iGate path for your own digipeated beacons/messages, log in with a different SSID than RF TX (e.g. RF KM7DOS, login KM7DOS-10). Same base callsign passcode works." />
+
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBox Grid.Column="0"
@@ -63,7 +72,7 @@
                     <Button Grid.Column="1"
                             Content="Generate"
                             Command="{Binding GeneratePasscodeCommand}"
-                            ToolTip.Tip="Generate passcode from the callsign in APRS Config (DO3SWW / standard APRS-IS algorithm)." />
+                            ToolTip.Tip="Generate passcode from the callsign in APRS Config (DO3SWW / standard APRS-IS algorithm). Same code works for any login SSID of that call." />
                 </Grid>
 
                 <TextBlock Text="APRS-IS Server" FontWeight="SemiBold" Margin="0,8,0,0" />

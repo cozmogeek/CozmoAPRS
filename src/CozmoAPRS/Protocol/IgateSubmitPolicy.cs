@@ -199,8 +199,9 @@ public static class IgateSubmitPolicy
     }
 
     /// <summary>
-    /// Build the APRS-IS RF→iGate wire line: append <c>,qAR,IGATECALL</c> so servers do not
-    /// rewrite own-call RF echoes to <c>TCPIP*,qAC</c> (see aprs-is.net q-algorithm / IGate Details).
+    /// Build the APRS-IS RF→iGate wire line: append <c>,qAR,IGATECALL</c> (IGate Details).
+    /// Note: aprsc still replaces the path with <c>TCPIP*,qAC</c> when FROMCALL equals the
+    /// verified login — use a login SSID different from RF FROMCALL to keep digipeat + qAR.
     /// Returns null when the packet must not be gated (TCPIP/TCPXX/RFONLY/NOGATE, or bad header).
     /// </summary>
     public static string? FormatRfIgateSubmitLine(string? tnc2Packet, string? igateCallsign)
