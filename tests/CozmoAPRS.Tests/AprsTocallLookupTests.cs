@@ -20,10 +20,23 @@ public class AprsTocallLookupTests
     [InlineData("APDW16", "APDW16 (WB2OSZ DireWolf)")]
     [InlineData("APWW19", "APWW19 (KJ4ERJ APRSIS32)")]
     [InlineData("APRS", "APRS")]
-    [InlineData("APZCOZ", "APZCOZ (CozmoAPRS, temporary)")]
+    [InlineData("APCZMO", "APCZMO (CozmoAPRS)")]
     [InlineData("XYZ123", "XYZ123")]
     public void Format_ResolvesKnownAndFallsBack(string tocall, string expected) =>
         Assert.Equal(expected, AprsTocallLookup.Format(tocall));
+
+    [Fact]
+    public void Format_PrefersCatalogOverIdentityFallback()
+    {
+        const string yaml = """
+            tocalls:
+             - tocall: APCZMO
+               vendor: Cozmo
+               model: CozmoAPRS
+            """;
+        AprsTocallLookup.ReplaceCatalog(AprsDeviceIdCatalog.ParseYaml(yaml));
+        Assert.Equal("APCZMO (CozmoAPRS)", AprsTocallLookup.Format("APCZMO"));
+    }
 }
 
 public class AprsPacketDetailTests
@@ -86,9 +99,9 @@ public class AprsPacketDetailTests
 public class AprsIdentityTests
 {
     [Fact]
-    public void TxDestination_IsTemporaryApzcoz()
+    public void TxDestination_IsAllocatedApczmo()
     {
-        Assert.Equal("APZCOZ", AprsIdentity.TxDestinationTocall);
-        Assert.Contains("temporary", AprsIdentity.TxDestinationDisplayName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("APCZMO", AprsIdentity.TxDestinationTocall);
+        Assert.Equal("CozmoAPRS", AprsIdentity.TxDestinationDisplayName);
     }
 }

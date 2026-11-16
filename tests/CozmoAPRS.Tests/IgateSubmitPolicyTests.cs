@@ -135,10 +135,10 @@ public class IgateSubmitPolicyTests
     [Fact]
     public void FormatRfIgateSubmitLine_AppendsQarWithIgateCall()
     {
-        const string heard = "KM7DOS>APZCOZ,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
+        const string heard = "KM7DOS>APCZMO,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
         var wire = IgateSubmitPolicy.FormatRfIgateSubmitLine(heard, "KM7DOS");
         Assert.Equal(
-            "KM7DOS>APZCOZ,RS0ISS*,DP0SNX,qAR,KM7DOS:=4903.50N\\07201.75W-hi",
+            "KM7DOS>APCZMO,RS0ISS*,DP0SNX,qAR,KM7DOS:=4903.50N\\07201.75W-hi",
             wire);
     }
 
@@ -146,10 +146,10 @@ public class IgateSubmitPolicyTests
     public void FormatRfIgateSubmitLine_UsesDistinctLoginSsidForQar()
     {
         // aprsc forces TCPIP*,qAC when FROMCALL==login; login as -10 keeps digi+qAR.
-        const string heard = "KM7DOS>APZCOZ,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
+        const string heard = "KM7DOS>APCZMO,RS0ISS*,DP0SNX:=4903.50N\\07201.75W-hi";
         var wire = IgateSubmitPolicy.FormatRfIgateSubmitLine(heard, "KM7DOS-10");
         Assert.Equal(
-            "KM7DOS>APZCOZ,RS0ISS*,DP0SNX,qAR,KM7DOS-10:=4903.50N\\07201.75W-hi",
+            "KM7DOS>APCZMO,RS0ISS*,DP0SNX,qAR,KM7DOS-10:=4903.50N\\07201.75W-hi",
             wire);
     }
 

@@ -56,7 +56,8 @@ public sealed class AprsDeviceIdCatalog
         return catalog;
     }
 
-    public bool TryResolve(string? tocall, out string friendlyName)
+    /// <summary>Exact tocall entry only (no wildcards).</summary>
+    public bool TryResolveExact(string? tocall, out string friendlyName)
     {
         friendlyName = string.Empty;
         if (string.IsNullOrWhiteSpace(tocall))
@@ -66,11 +67,25 @@ public sealed class AprsDeviceIdCatalog
         if (code.Length == 0)
             return false;
 
-        if (_exact.TryGetValue(code, out var exact))
-        {
-            friendlyName = FormatFriendly(exact);
+        if (!_exact.TryGetValue(code, out var exact))
+            return false;
+
+        friendlyName = FormatFriendly(exact);
+        return true;
+    }
+
+    public bool TryResolve(string? tocall, out string friendlyName)
+    {
+        if (TryResolveExact(tocall, out friendlyName))
             return true;
-        }
+
+        friendlyName = string.Empty;
+        if (string.IsNullOrWhiteSpace(tocall))
+            return false;
+
+        var code = AprsTocallLookup.StripSsid(tocall.Trim().ToUpperInvariant());
+        if (code.Length == 0)
+            return false;
 
         foreach (var wild in _wildcards)
         {

@@ -4,11 +4,14 @@ namespace CozmoAPRS.Protocol;
 public static class AprsIdentity
 {
     /// <summary>
-    /// Temporary experimental AX.25 destination / app ID tocall used on local TX
-    /// until a permanent allocation is published in aprs-deviceid.
+    /// Allocated AX.25 destination / app ID tocall used on local TX
+    /// (<c>APCZMO</c>). Display names prefer aprs-deviceid when present in cache.
     /// </summary>
-    public const string TxDestinationTocall = "APZCOZ";
+    public const string TxDestinationTocall = "APCZMO";
 
-    /// <summary>Friendly name shown for <see cref="TxDestinationTocall"/> before allocation.</summary>
-    public const string TxDestinationDisplayName = "CozmoAPRS, temporary";
+    /// <summary>
+    /// Fallback friendly name for <see cref="TxDestinationTocall"/> when the
+    /// aprs-deviceid catalog has not yet published an entry.
+    /// </summary>
+    public const string TxDestinationDisplayName = "CozmoAPRS";
 }

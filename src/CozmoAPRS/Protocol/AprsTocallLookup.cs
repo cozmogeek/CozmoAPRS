@@ -35,6 +35,15 @@ public static class AprsTocallLookup
         if (code.Length == 0)
             return string.Empty;
 
+        // Exact aprs-deviceid entry wins (so APCZMO resolves from cache when published).
+        // Our allocated tocall then uses the identity fallback — do not let broad wildcards
+        // like APC??? claim it before the YAML has an exact APCZMO row.
+        lock (Gate)
+        {
+            if (_catalog.TryResolveExact(code, out var exactName))
+                return string.IsNullOrWhiteSpace(exactName) ? code : $"{code} ({exactName})";
+        }
+
         if (string.Equals(code, AprsIdentity.TxDestinationTocall, StringComparison.Ordinal))
             return $"{code} ({AprsIdentity.TxDestinationDisplayName})";
 
