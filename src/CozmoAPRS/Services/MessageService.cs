@@ -564,6 +564,53 @@ public sealed class MessageService
                CallsignsMatch(message.ToCallsign, myCall);
     }
 
+    /// <summary>
+    /// Distinct digipeater callsigns currently present in message/beacon paths
+    /// (normalized: uppercase, trailing <c>*</c> stripped), sorted.
+    /// </summary>
+    public IReadOnlyList<string> ListDigipeaterPathsInStore()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in Messages)
+        {
+            foreach (var token in IgateSubmitPolicy.ParsePathTokens(m.DigipeaterPath))
+                set.Add(token);
+        }
+
+        foreach (var b in Beacons)
+        {
+            foreach (var token in IgateSubmitPolicy.ParsePathTokens(b.Path))
+                set.Add(token);
+        }
+
+        return set.OrderBy(t => t, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// Delete messages and beacons whose digipeater path contains <paramref name="digipeater"/>
+    /// (normalized token match, e.g. <c>WIDE1-1*</c> matches <c>WIDE1-1</c>).
+    /// </summary>
+    public int CleanupByDigipeater(string? digipeater)
+    {
+        var digi = IgateSubmitPolicy.NormalizeCallToken(digipeater ?? string.Empty);
+        if (digi.Length == 0)
+            return 0;
+
+        var removed = RemoveMessages(m => PathContainsDigi(m.DigipeaterPath, digi));
+        removed += RemoveBeacons(b => PathContainsDigi(b.Path, digi));
+        if (removed > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return removed;
+    }
+
+    private static bool PathContainsDigi(string? path, string digiNormalized) =>
+        IgateSubmitPolicy.ParsePathTokens(path)
+            .Any(t => string.Equals(t, digiNormalized, StringComparison.OrdinalIgnoreCase));
+
     private int CleanupTraffic(Func<AprsMessage, bool> matchMessage, Func<AprsBeacon, bool> matchBeacon)
     {
         var removed = RemoveMessages(m => !IsRetentionProtected(m) && matchMessage(m));

@@ -456,4 +456,134 @@ public class CleanupTests
                 File.Delete(path);
         }
     }
+
+    [Fact]
+    public void ListDigipeaterPathsInStore_ReturnsSortedUniqueNormalized()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-clean-digi-list-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-11-20T12:00:00Z");
+            var service = CreateService(
+                path,
+                messages:
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "AA1AA",
+                        ToCallsign = "BB1BB",
+                        Body = "via-wide",
+                        DigipeaterPath = "WIDE1-1*,WIDE2-1",
+                        HeardDirect = false,
+                        TimestampUtc = t0
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "CC1CC",
+                        ToCallsign = "DD1DD",
+                        Body = "direct",
+                        DigipeaterPath = "",
+                        HeardDirect = true,
+                        TimestampUtc = t0.AddSeconds(1)
+                    }
+                ],
+                beacons:
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "W1AW",
+                        Comment = "jupitr",
+                        Path = "JUPITR*,WIDE2-1",
+                        HeardDirect = false,
+                        TimestampUtc = t0
+                    }
+                ]);
+
+            var digis = service.ListDigipeaterPathsInStore();
+            Assert.Equal(["JUPITR", "WIDE1-1", "WIDE2-1"], digis);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CleanupByDigipeater_RemovesMatchingMessagesAndBeacons()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-clean-digi-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-11-20T12:00:00Z");
+            var service = CreateService(
+                path,
+                messages:
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "AA1AA",
+                        ToCallsign = "BB1BB",
+                        Body = "wide-drop",
+                        DigipeaterPath = "WIDE1-1*,WIDE2-1",
+                        HeardDirect = false,
+                        TimestampUtc = t0
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "CC1CC",
+                        ToCallsign = "DD1DD",
+                        Body = "jupitr-keep",
+                        DigipeaterPath = "JUPITR",
+                        HeardDirect = false,
+                        TimestampUtc = t0.AddSeconds(1)
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "EE1EE",
+                        ToCallsign = "FF1FF",
+                        Body = "direct-keep",
+                        DigipeaterPath = "",
+                        HeardDirect = true,
+                        TimestampUtc = t0.AddSeconds(2)
+                    }
+                ],
+                beacons:
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "W1AW",
+                        Comment = "wide-beacon-drop",
+                        Path = "ARISS,WIDE1-1",
+                        HeardDirect = false,
+                        TimestampUtc = t0
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "K1ABC",
+                        Comment = "other-keep",
+                        Path = "WIDE2-1",
+                        HeardDirect = false,
+                        TimestampUtc = t0.AddSeconds(1)
+                    }
+                ]);
+
+            var removed = service.CleanupByDigipeater("wide1-1");
+            Assert.Equal(2, removed);
+            Assert.Equal(2, service.Messages.Count);
+            Assert.Single(service.Beacons);
+            Assert.DoesNotContain(service.Messages, m => m.Body == "wide-drop");
+            Assert.Contains(service.Messages, m => m.Body == "jupitr-keep");
+            Assert.Contains(service.Messages, m => m.Body == "direct-keep");
+            Assert.DoesNotContain(service.Beacons, b => b.Comment == "wide-beacon-drop");
+            Assert.Contains(service.Beacons, b => b.Comment == "other-keep");
+            Assert.DoesNotContain(service.ListDigipeaterPathsInStore(), d =>
+                string.Equals(d, "WIDE1-1", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 }

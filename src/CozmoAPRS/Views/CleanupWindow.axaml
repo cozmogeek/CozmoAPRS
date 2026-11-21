@@ -59,6 +59,36 @@
                        Opacity="0.75"
                        FontSize="12" />
 
+            <TextBlock Text="Delete messages/beacons repeated by"
+                       FontWeight="SemiBold"
+                       Margin="0,4,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                  IsEnabled="{Binding HasDigipeaterChoices}">
+                <ComboBox Grid.Column="0"
+                          ItemsSource="{Binding DigipeaterChoices}"
+                          SelectedItem="{Binding SelectedDigipeater}"
+                          MinHeight="32"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Digipeater callsigns found in current message and beacon paths (e.g. WIDE1-1, JUPITR)." />
+                <Button Grid.Column="1"
+                        Content="Delete"
+                        MinWidth="90"
+                        Padding="12,8"
+                        Command="{Binding DeleteByDigipeaterCommand}"
+                        CommandParameter="{Binding #RootCleanup}"
+                        ToolTip.Tip="Remove messages and beacons that include this digipeater in their path" />
+            </Grid>
+            <TextBlock Text="No digipeater paths in stored traffic."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12"
+                       IsVisible="{Binding NoDigipeaterChoices}" />
+            <TextBlock Text="Lists digipeaters currently present in stored paths. Trailing * (used flag) is ignored for matching."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12"
+                       IsVisible="{Binding HasDigipeaterChoices}" />
+
             <TextBlock Text="{Binding Status}"
                        TextWrapping="Wrap"
                        Margin="0,4,0,0" />
