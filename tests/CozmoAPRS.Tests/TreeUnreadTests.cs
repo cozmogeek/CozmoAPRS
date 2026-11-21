@@ -161,7 +161,7 @@ public class TreeUnreadTests
     }
 
     [Fact]
-    public void OutgoingAndBeacons_DoNotMarkUnread()
+    public void Outgoing_DoesNotMarkUnread()
     {
         var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-unread-skip-" + Guid.NewGuid() + ".json");
         try
@@ -183,20 +183,87 @@ public class TreeUnreadTests
             var outbox = vm.RootNodes.First(n => n.Title == "Outbox")
                 .Children.Single(c => c.Callsign == "W1AW");
             Assert.False(outbox.HasUnread);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 
-            var beacon = new AprsBeacon
+    [Fact]
+    public void Beacon_MarksUnread_ClearsOnSelect_KeepsWhileSelected()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-unread-beacon-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-11-20T12:00:00Z");
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                Beacons =
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "W1AW",
+                        Comment = "first",
+                        HeardDirect = true,
+                        TimestampUtc = t0
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "K1ABC",
+                        Comment = "other",
+                        HeardDirect = true,
+                        TimestampUtc = t0.AddMinutes(1)
+                    }
+                ]
+            });
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var tnc = new KissTncService(settings);
+            var aprsIs = new AprsIsService(settings);
+            var messages = new MessageService(settings, tnc, aprsIs, store);
+            var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
+
+            var beaconsRoot = vm.RootNodes.First(n => n.Title == "Beacons");
+            var w1aw = beaconsRoot.Children.Single(c => c.Callsign == "W1AW");
+            var k1abc = beaconsRoot.Children.Single(c => c.Callsign == "K1ABC");
+
+            // Seeded at rebuild — no unread until a new upsert.
+            Assert.False(w1aw.HasUnread);
+
+            vm.SelectedNode = w1aw;
+            var second = new AprsBeacon
             {
                 Callsign = "W1AW",
-                Comment = "pos",
+                Comment = "while viewing",
                 HeardDirect = true,
-                TimestampUtc = DateTimeOffset.Parse("2026-11-20T12:01:00Z")
+                TimestampUtc = t0.AddMinutes(2)
             };
-            messages.Beacons.Add(beacon);
-            Upsert(vm, beacon);
+            messages.Beacons.Add(second);
+            Upsert(vm, second);
 
-            var beaconNode = vm.RootNodes.First(n => n.Title == "Beacons")
-                .Children.Single(c => c.Callsign == "W1AW");
-            Assert.False(beaconNode.HasUnread);
+            Assert.True(w1aw.HasUnread);
+            vm.SelectedNode = w1aw;
+            Assert.True(w1aw.HasUnread);
+
+            vm.SelectedNode = k1abc;
+            vm.SelectedNode = w1aw;
+            Assert.False(w1aw.HasUnread);
+
+            var third = new AprsBeacon
+            {
+                Callsign = "K1ABC",
+                Comment = "new",
+                HeardDirect = true,
+                TimestampUtc = t0.AddMinutes(3)
+            };
+            messages.Beacons.Add(third);
+            Upsert(vm, third);
+            Assert.True(k1abc.HasUnread);
+            vm.SelectedNode = k1abc;
+            Assert.False(k1abc.HasUnread);
         }
         finally
         {

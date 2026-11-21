@@ -25,7 +25,7 @@ public partial class TreeNodeViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExpanded = true;
 
-    /// <summary>True when an unread inbound message is waiting for this callsign/thread.</summary>
+    /// <summary>True when an unread inbound message or beacon is waiting for this callsign/thread.</summary>
     [ObservableProperty]
     private bool _hasUnread;
 

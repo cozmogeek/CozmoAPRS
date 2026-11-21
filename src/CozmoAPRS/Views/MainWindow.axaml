@@ -178,7 +178,7 @@
                                                Foreground="{Binding TitleForeground}"
                                                VerticalAlignment="Center"
                                                IsVisible="{Binding HasUnread}"
-                                               ToolTip.Tip="Unread message — select this entry to clear" />
+                                               ToolTip.Tip="Unread message or beacon — select this entry to clear" />
                                     <TextBlock Text="{Binding Title}"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"

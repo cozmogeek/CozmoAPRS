@@ -966,7 +966,9 @@ public partial class MainViewModel : ViewModelBase
 
         var call = beacon.Callsign.ToUpperInvariant();
         var beacons = BeaconMessages(call).ToList();
+        var stableKey = $"beacon-call|{call}";
         UpsertBeaconFolderNode(call, beacons);
+        MarkUnread(stableKey);
         RefreshSymbolsForCallsign(call);
         UpsertTrafficListRow(TrafficListItemViewModel.FromBeacon(beacon));
     }
@@ -1144,6 +1146,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (ordered.Count == 0)
         {
+            _unreadKeys.Remove(stableKey);
             if (existing is not null)
             {
                 if (ReferenceEquals(SelectedNode, existing))
@@ -1167,6 +1170,7 @@ public partial class MainViewModel : ViewModelBase
             existing.Title = title;
             existing.Highlight = highlight;
             existing.SymbolImage = symbol;
+            existing.HasUnread = _unreadKeys.Contains(stableKey);
             return;
         }
 
@@ -1178,7 +1182,8 @@ public partial class MainViewModel : ViewModelBase
             StableKey = stableKey,
             IsExpanded = false,
             Highlight = highlight,
-            SymbolImage = symbol
+            SymbolImage = symbol,
+            HasUnread = _unreadKeys.Contains(stableKey)
         });
     }
 
@@ -1454,7 +1459,8 @@ public partial class MainViewModel : ViewModelBase
                 StableKey = key,
                 IsExpanded = false,
                 Highlight = ResolveBeaconHighlight(ordered),
-                SymbolImage = ResolveSymbolImage(beaconGroup.Key)
+                SymbolImage = ResolveSymbolImage(beaconGroup.Key),
+                HasUnread = _unreadKeys.Contains(key)
             });
         }
 
