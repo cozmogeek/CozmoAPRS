@@ -116,9 +116,8 @@
                 <Separator />
                 <Button Content="Cleanup…"
                         Command="{Binding OpenCleanupCommand}"
-                        ToolTip.Tip="Open cleanup options (beacons, messages, age)"
                         CommandParameter="{Binding #RootWindow}"
-                        ToolTip.Tip="Remove overheard messages and beacons (keeps Direct Inbox, Outbox, and your TX beacons)" />
+                        ToolTip.Tip="Open cleanup options (beacons, messages, age)" />
                 <Button Content="APRS Config"
                         Command="{Binding OpenAprsConfigCommand}"
                         CommandParameter="{Binding #RootWindow}" />
@@ -165,7 +164,7 @@
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource="{Binding Children}"
                                               DataType="vm:TreeNodeViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
                                     <StackPanel.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Delete all messages for this callsign"
@@ -173,6 +172,13 @@
                                                       CommandParameter="{Binding}" />
                                         </ContextMenu>
                                     </StackPanel.ContextMenu>
+                                    <TextBlock Text="•"
+                                               Width="10"
+                                               FontWeight="Bold"
+                                               Foreground="{Binding TitleForeground}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding HasUnread}"
+                                               ToolTip.Tip="Unread message — select this entry to clear" />
                                     <TextBlock Text="{Binding Title}"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"

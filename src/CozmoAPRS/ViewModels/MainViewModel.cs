@@ -132,6 +132,12 @@ public partial class MainViewModel : ViewModelBase
     private readonly DispatcherTimer _aprsIsPulseTimer;
     private bool _aprsIsActivityLit;
 
+    /// <summary>StableKeys with unread inbound messages (survives incremental upsert / rebuild).</summary>
+    private readonly HashSet<string> _unreadKeys = new(StringComparer.Ordinal);
+
+    /// <summary>Last selected callsign/thread StableKey — used so rebuild restore does not clear unread.</summary>
+    private string? _lastSelectedStableKey;
+
     public MainViewModel() : this(new AppServices())
     {
     }
@@ -269,6 +275,18 @@ public partial class MainViewModel : ViewModelBase
         _suppressTrafficSelection = true;
         try
         {
+            // Clear unread only when navigating TO this node from a different entry
+            // (or from none). Same StableKey after rebuild must keep the bullet if a
+            // new msg arrived while this callsign was already selected.
+            var previousKey = _lastSelectedStableKey;
+            var nextKey = value?.StableKey;
+            _lastSelectedStableKey = nextKey;
+            if (!string.IsNullOrEmpty(nextKey) &&
+                !string.Equals(previousKey, nextKey, StringComparison.Ordinal))
+            {
+                ClearUnread(nextKey);
+            }
+
             if (value is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" })
             {
                 DetailTitle = value.Title;
@@ -891,7 +909,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (message.IsOutgoing)
         {
-            // Own Sent → Outbox only (never Direct Inbox).
+            // Own Sent → Outbox only (never Direct Inbox). No unread bullet for local TX.
             var to = message.ToCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
                 _outboxRoot,
@@ -905,14 +923,16 @@ public partial class MainViewModel : ViewModelBase
         else if (IsDirectInboxMessage(message, myCall))
         {
             var other = message.FromCallsign.ToUpperInvariant();
+            var stableKey = $"direct|{other}";
             UpsertMessageFolderNode(
                 _directInbox,
                 nodeKind: "direct",
                 displayKey: other,
-                stableKey: $"direct|{other}",
+                stableKey: stableKey,
                 callsign: other,
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
+            MarkUnread(stableKey);
         }
         else
         {
@@ -923,14 +943,16 @@ public partial class MainViewModel : ViewModelBase
                 .OrderByDescending(m => m.TimestampUtc)
                 .Select(m => m.FromCallsign)
                 .FirstOrDefault();
+            var stableKey = $"thread|{threadKey}";
             UpsertMessageFolderNode(
                 _messagesRoot,
                 nodeKind: "thread",
                 displayKey: threadKey,
-                stableKey: $"thread|{threadKey}",
+                stableKey: stableKey,
                 callsign: threadKey,
                 messages: threadMessages,
                 symbolCallsign: symbolCall);
+            MarkUnread(stableKey);
         }
 
         UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
@@ -1045,6 +1067,7 @@ public partial class MainViewModel : ViewModelBase
 
         if (ordered.Count == 0)
         {
+            _unreadKeys.Remove(stableKey);
             if (existing is not null)
             {
                 if (ReferenceEquals(SelectedNode, existing))
@@ -1070,6 +1093,7 @@ public partial class MainViewModel : ViewModelBase
             existing.Highlight = highlight;
             existing.Detail = detail;
             existing.SymbolImage = symbol;
+            existing.HasUnread = _unreadKeys.Contains(stableKey);
             return;
         }
 
@@ -1082,8 +1106,33 @@ public partial class MainViewModel : ViewModelBase
             IsExpanded = false,
             Detail = detail,
             Highlight = highlight,
-            SymbolImage = symbol
+            SymbolImage = symbol,
+            HasUnread = _unreadKeys.Contains(stableKey)
         });
+    }
+
+    private void MarkUnread(string stableKey)
+    {
+        if (string.IsNullOrEmpty(stableKey))
+            return;
+
+        _unreadKeys.Add(stableKey);
+        var node = FindNodeByKey(RootNodes, stableKey);
+        if (node is not null)
+            node.HasUnread = true;
+    }
+
+    private void ClearUnread(string stableKey)
+    {
+        if (string.IsNullOrEmpty(stableKey))
+            return;
+
+        if (!_unreadKeys.Remove(stableKey))
+            return;
+
+        var node = FindNodeByKey(RootNodes, stableKey);
+        if (node is not null)
+            node.HasUnread = false;
     }
 
     private void UpsertBeaconFolderNode(string callsign, List<AprsBeacon> beacons)
@@ -1352,7 +1401,8 @@ public partial class MainViewModel : ViewModelBase
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
                 Highlight = ResolveMessageHighlight(ordered),
-                SymbolImage = ResolveSymbolImage(group.Key)
+                SymbolImage = ResolveSymbolImage(group.Key),
+                HasUnread = _unreadKeys.Contains(key)
             });
         }
 
@@ -1382,7 +1432,8 @@ public partial class MainViewModel : ViewModelBase
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
                 Highlight = ResolveMessageHighlight(ordered),
-                SymbolImage = ResolveSymbolImage(symbolCall)
+                SymbolImage = ResolveSymbolImage(symbolCall),
+                HasUnread = _unreadKeys.Contains(key)
             });
         }
 

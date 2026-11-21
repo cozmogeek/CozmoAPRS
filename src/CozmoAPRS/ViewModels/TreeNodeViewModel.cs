@@ -25,6 +25,10 @@ public partial class TreeNodeViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isExpanded = true;
 
+    /// <summary>True when an unread inbound message is waiting for this callsign/thread.</summary>
+    [ObservableProperty]
+    private bool _hasUnread;
+
     /// <summary>
     /// RF-path highlight for callsign/thread nodes (green = direct, yellow = allow-list digi).
     /// </summary>
