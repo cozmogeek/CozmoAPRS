@@ -276,4 +276,184 @@ public class CleanupTests
                 File.Delete(path);
         }
     }
+
+    [Fact]
+    public void CleanupAllBeacons_RemovesEveryBeaconKeepsMessages()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-clean-beacons-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-11-05T12:00:00Z");
+            var service = CreateService(
+                path,
+                messages:
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "AA1AA",
+                        ToCallsign = "BB1BB",
+                        Body = "msg-keep",
+                        IsOutgoing = false,
+                        TimestampUtc = t0
+                    }
+                ],
+                beacons:
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "N0CALL",
+                        Comment = "own-tx",
+                        IsOutgoing = true,
+                        TimestampUtc = t0
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "W1AW",
+                        Comment = "heard",
+                        IsOutgoing = false,
+                        TimestampUtc = t0.AddMinutes(1)
+                    }
+                ]);
+
+            var removed = service.CleanupAllBeacons();
+            Assert.Equal(2, removed);
+            Assert.Empty(service.Beacons);
+            Assert.Single(service.Messages);
+            Assert.Equal("msg-keep", service.Messages[0].Body);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CleanupMessagesNotInvolvingSelf_KeepsToOrFromOwnCall()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-clean-self-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-11-05T12:00:00Z");
+            var service = CreateService(
+                path,
+                messages:
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "W1AW",
+                        ToCallsign = "N0CALL",
+                        Body = "to-me-keep",
+                        IsOutgoing = false,
+                        TimestampUtc = t0
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "W1AW",
+                        Body = "outbox-keep",
+                        IsOutgoing = true,
+                        TimestampUtc = t0.AddSeconds(1)
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "RS0ISS",
+                        Body = "own-echo-keep",
+                        IsOutgoing = false,
+                        HeardDirect = false,
+                        TimestampUtc = t0.AddSeconds(2)
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "AA1AA",
+                        ToCallsign = "BB1BB",
+                        Body = "overheard-drop",
+                        IsOutgoing = false,
+                        TimestampUtc = t0.AddSeconds(3)
+                    }
+                ],
+                beacons:
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "W1AW",
+                        Comment = "beacon-untouched",
+                        IsOutgoing = false,
+                        TimestampUtc = t0
+                    }
+                ]);
+
+            Assert.True(service.InvolvesOwnCallsign(service.Messages.First(m => m.Body == "to-me-keep")));
+            Assert.True(service.InvolvesOwnCallsign(service.Messages.First(m => m.Body == "own-echo-keep")));
+            Assert.False(service.InvolvesOwnCallsign(service.Messages.First(m => m.Body == "overheard-drop")));
+
+            var removed = service.CleanupMessagesNotInvolvingSelf();
+            Assert.Equal(1, removed);
+            Assert.Equal(3, service.Messages.Count);
+            Assert.DoesNotContain(service.Messages, m => m.Body == "overheard-drop");
+            Assert.Single(service.Beacons);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CleanupBeaconsOlderThan_RemovesOnlyOlderThanCutoff()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-clean-age-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var now = DateTimeOffset.Parse("2026-11-20T12:00:00Z");
+            var service = CreateService(
+                path,
+                beacons:
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "OLD1",
+                        Comment = "8-days-drop",
+                        IsOutgoing = false,
+                        TimestampUtc = now.AddDays(-8)
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "N0CALL",
+                        Comment = "own-old-drop",
+                        IsOutgoing = true,
+                        TimestampUtc = now.AddDays(-10)
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "NEW1",
+                        Comment = "2-days-keep",
+                        IsOutgoing = false,
+                        TimestampUtc = now.AddDays(-2)
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "EDGE",
+                        Comment = "exactly-7-keep",
+                        IsOutgoing = false,
+                        TimestampUtc = now.AddDays(-7)
+                    }
+                ]);
+
+            var removed = service.CleanupBeaconsOlderThan(TimeSpan.FromDays(7), utcNow: now);
+            Assert.Equal(2, removed);
+            Assert.Equal(2, service.Beacons.Count);
+            Assert.Contains(service.Beacons, b => b.Comment == "2-days-keep");
+            Assert.Contains(service.Beacons, b => b.Comment == "exactly-7-keep");
+            Assert.DoesNotContain(service.Beacons, b => b.Comment == "8-days-drop");
+            Assert.DoesNotContain(service.Beacons, b => b.Comment == "own-old-drop");
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 }

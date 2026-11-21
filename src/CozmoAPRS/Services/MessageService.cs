@@ -500,6 +500,70 @@ public sealed class MessageService
     public int CleanupAllUnprotectedMessages() =>
         CleanupTraffic(_ => true, _ => true);
 
+    /// <summary>Delete every beacon (including own TX).</summary>
+    public int CleanupAllBeacons()
+    {
+        var removed = RemoveBeacons(_ => true);
+        if (removed > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// Delete messages that are neither to nor from the configured callsign
+    /// (keeps Direct Inbox, Outbox/Sent, and RF echoes of own TX).
+    /// </summary>
+    public int CleanupMessagesNotInvolvingSelf()
+    {
+        var removed = RemoveMessages(m => !InvolvesOwnCallsign(m));
+        if (removed > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// Delete beacons older than <paramref name="maxAge"/> (UTC).
+    /// <paramref name="utcNow"/> is for tests; defaults to <see cref="UtcTimestamp.Now"/>.
+    /// </summary>
+    public int CleanupBeaconsOlderThan(TimeSpan maxAge, DateTimeOffset? utcNow = null)
+    {
+        if (maxAge < TimeSpan.Zero)
+            maxAge = TimeSpan.Zero;
+
+        var now = utcNow ?? UtcTimestamp.Now;
+        var cutoff = now - maxAge;
+        var removed = RemoveBeacons(b => b.TimestampUtc < cutoff);
+        if (removed > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return removed;
+    }
+
+    /// <summary>True when the message is to or from our configured callsign (or local TX).</summary>
+    public bool InvolvesOwnCallsign(AprsMessage message)
+    {
+        if (message.IsOutgoing)
+            return true;
+
+        var myCall = _settings.Current.Aprs.Callsign?.Trim();
+        if (string.IsNullOrEmpty(myCall))
+            return false;
+
+        return CallsignsMatch(message.FromCallsign, myCall) ||
+               CallsignsMatch(message.ToCallsign, myCall);
+    }
+
     private int CleanupTraffic(Func<AprsMessage, bool> matchMessage, Func<AprsBeacon, bool> matchBeacon)
     {
         var removed = RemoveMessages(m => !IsRetentionProtected(m) && matchMessage(m));

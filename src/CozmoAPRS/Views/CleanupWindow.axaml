@@ -5,7 +5,7 @@
         x:DataType="vm:CleanupViewModel"
         x:Name="RootCleanup"
         Title="Cleanup"
-        Width="440" SizeToContent="Height"
+        Width="460" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -18,31 +18,46 @@
         </StackPanel>
 
         <StackPanel Spacing="12">
-            <TextBlock Text="Remove overheard messages and beacons from the tree. Direct Inbox, Outbox / Sent, and your own TX beacons are never deleted here."
+            <TextBlock Text="Remove traffic from the tree. Message cleanup keeps anything to or from your callsign (Direct Inbox, Outbox / Sent, and RF echoes of your own TX)."
                        TextWrapping="Wrap"
                        Opacity="0.85" />
 
-            <Button Content="Delete all non-igated messages"
+            <Button Content="Delete all beacons"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Left"
                     Padding="12,8"
-                    Command="{Binding DeleteNonIgatedCommand}"
-                    ToolTip.Tip="Remove overheard messages and beacons that were never successfully forwarded to APRS-IS" />
-
-            <Button Content="Delete all messages not directly heard"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Padding="12,8"
-                    Command="{Binding DeleteNotDirectlyHeardCommand}"
-                    ToolTip.Tip="Remove overheard messages and beacons heard only via digipeater (non-empty path)" />
-
-            <Button Content="Delete all"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Padding="12,8"
-                    Command="{Binding DeleteAllCommand}"
+                    Command="{Binding DeleteAllBeaconsCommand}"
                     CommandParameter="{Binding #RootCleanup}"
-                    ToolTip.Tip="Remove all overheard messages and beacons (asks for confirmation)" />
+                    ToolTip.Tip="Remove every beacon, including your own TX beacons. Asks for confirmation." />
+
+            <Button Content="Delete all messages not to or from yourself"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,8"
+                    Command="{Binding DeleteMessagesNotInvolvingSelfCommand}"
+                    ToolTip.Tip="Keep messages where From or To matches your APRS Config callsign; remove other overheard messages. Beacons are not affected." />
+
+            <TextBlock Text="Delete beacons older than"
+                       FontWeight="SemiBold"
+                       Margin="0,4,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox Grid.Column="0"
+                          ItemsSource="{Binding BeaconAgeChoices}"
+                          SelectedItem="{Binding SelectedBeaconAge}"
+                          MinHeight="32"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Age is measured from each beacon's UTC timestamp. Choice is not saved." />
+                <Button Grid.Column="1"
+                        Content="Delete"
+                        MinWidth="90"
+                        Padding="12,8"
+                        Command="{Binding DeleteOldBeaconsCommand}"
+                        ToolTip.Tip="Remove beacons older than the selected number of days" />
+            </Grid>
+            <TextBlock Text="Options: 1, 2, 5, 7, 14, or 30 days. Includes own TX beacons that are older than the cutoff."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12" />
 
             <TextBlock Text="{Binding Status}"
                        TextWrapping="Wrap"
