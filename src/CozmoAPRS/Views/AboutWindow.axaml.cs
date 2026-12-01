@@ -12,7 +12,7 @@ public partial class AboutWindow : Window
         InitializeComponent();
 
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        AppTitleText.Text = "CozmoAPRS";
+        AppTitleText.Text = "CozmoAPRS by KM7DOS";
         VersionText.Text = version is null
             ? "Version unknown"
             : $"Version {version.Major}.{version.Minor}.{version.Build}";
