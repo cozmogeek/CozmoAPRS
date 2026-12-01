@@ -53,3 +53,10 @@ Thumbs.db
 # User settings / runtime data
 **/AppData/
 *.log
+
+# Local run captures
+run-err.txt
+run-out.txt
+dbg-err.txt
+dbg-out.txt
+

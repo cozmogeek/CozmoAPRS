@@ -5,19 +5,27 @@
         x:Class="CozmoAPRS.Views.TncConfigWindow"
         x:DataType="vm:TncConfigViewModel"
         Title="TNC Config"
-        Width="560" Height="620"
+        Width="560" Height="680"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
     <DockPanel Margin="16">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <TextBlock Text="{Binding ValidationError}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <Button Content="OK" Width="90" Click="OnOkClick" />
-            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding ValidationError}"
+                       Foreground="#F87171"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="OK" Width="90" Click="OnOkClick" />
+                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+            </StackPanel>
         </StackPanel>
 
-        <ScrollViewer>
-            <StackPanel Spacing="10">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="0,0,4,0">
+            <!-- Right inset so the vertical scrollbar does not clip/cover controls -->
+            <StackPanel Spacing="10" Margin="0,0,16,0">
                 <TextBlock Text="TNC mode" FontWeight="SemiBold" />
                 <ComboBox ItemsSource="{Binding ModeOptions}"
                           SelectedItem="{Binding Mode}"
@@ -36,7 +44,6 @@
                         <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding Port}" />
                         <TextBlock Text="KISS TX Port" />
                         <NumericUpDown Minimum="0" Maximum="15" Value="{Binding KissTxPort}" />
-                        <CheckBox Content="Automatically Reconnect" IsChecked="{Binding AutoReconnect}" />
                     </StackPanel>
                 </Border>
 
@@ -63,6 +70,25 @@
                         <ComboBox ItemsSource="{Binding RfSpeeds}" SelectedItem="{Binding RfSpeed}" />
                         <TextBlock Text="EOL char" />
                         <ComboBox ItemsSource="{Binding EolOptions}" SelectedItem="{Binding EolChar}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Connection" FontWeight="SemiBold" />
+                        <CheckBox Content="Automatically reconnect"
+                                  IsChecked="{Binding AutoReconnect}" />
+                        <TextBlock Text="Reconnect delay (seconds)" />
+                        <NumericUpDown Minimum="0" Maximum="3600"
+                                       Value="{Binding ReconnectDelaySeconds}"
+                                       IsEnabled="{Binding AutoReconnect}" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   Text="Wait this long after a failed connect or unexpected drop before retrying. Default 5. Failures are written to the Log." />
                     </StackPanel>
                 </Border>
             </StackPanel>

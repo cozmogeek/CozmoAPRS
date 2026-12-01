@@ -9,10 +9,40 @@ public sealed class AprsBeacon
     public DateTimeOffset TimestampUtc { get; init; } = UtcTimestamp.Now;
     public bool IsOutgoing { get; init; }
 
+    /// <summary>True after this RF-heard beacon was successfully forwarded to APRS-IS (RF→iGate).</summary>
+    public bool WasIgated { get; set; }
+
+    /// <summary>True when heard over RF with an empty digipeater path (direct, non-repeated).</summary>
+    public bool HeardDirect { get; init; }
+
+    /// <summary>AX.25 destination address (APRS tocall / application ID), e.g. APK003.</summary>
+    public string? Destination { get; init; }
+
+    /// <summary>Full TNC-2 monitor line when known (SOURCE&gt;DEST[,VIA]:info).</summary>
+    public string? RawPacket { get; init; }
+
     public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
 
-    public string Summary =>
-        string.IsNullOrWhiteSpace(Comment)
-            ? $"{Callsign} @ {TimestampDisplay}"
-            : $"{Callsign}: {Comment} @ {TimestampDisplay}";
+    public string Summary
+    {
+        get
+        {
+            var loc = string.IsNullOrWhiteSpace(Location) ? null : Location.Trim();
+            var comment = string.IsNullOrWhiteSpace(Comment) ? null : Comment.Trim();
+
+            string? mid = null;
+            if (loc is not null && comment is not null)
+            {
+                mid = comment.Contains(loc, StringComparison.OrdinalIgnoreCase)
+                    ? comment
+                    : $"{loc} {comment}";
+            }
+            else
+                mid = loc ?? comment;
+
+            return mid is null
+                ? $"{Callsign} @ {TimestampDisplay}"
+                : $"{Callsign}: {mid} @ {TimestampDisplay}";
+        }
+    }
 }

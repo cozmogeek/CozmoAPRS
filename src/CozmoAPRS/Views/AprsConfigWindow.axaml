@@ -1,37 +1,132 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:protocol="using:CozmoAPRS.Protocol"
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
-        Width="520" Height="560"
+        Width="560" Height="640"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
     <DockPanel Margin="16">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <TextBlock Text="{Binding ValidationError}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <Button Content="OK" Width="90" Click="OnOkClick" />
-            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding ValidationError}"
+                       Foreground="#F87171"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="OK" Width="90" Click="OnOkClick" />
+                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+            </StackPanel>
         </StackPanel>
 
-        <ScrollViewer>
-            <StackPanel Spacing="10">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="0,0,4,0">
+            <!-- Right inset so the vertical scrollbar does not clip/cover controls -->
+            <StackPanel Spacing="10" Margin="0,0,16,0">
                 <TextBlock Text="Callsign (required to transmit)" FontWeight="SemiBold" />
-                <TextBox Text="{Binding Callsign}" PlaceholderText="e.g. N0CALL" />
+                <TextBox x:Name="CallsignBox"
+                         Text="{Binding Callsign, Mode=TwoWay}"
+                         PlaceholderText="e.g. N0CALL" />
 
-                <TextBlock Text="Location (APRS coordinates)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox Text="{Binding Location}" PlaceholderText="4903.50N/07201.75W" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <TextBlock Text="GPS / Location (APRS coordinates)" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding Location}"
+                                 PlaceholderText="4903.50N/07201.75W"
+                                 DoubleTapped="OnLocationDoubleTapped"
+                                 ToolTip.Tip="Uncompressed lat/lon (table between lat/lon, code after lon). Double-click to open aprs.fi map for your callsign." />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock Text="Beacon Comment" FontWeight="SemiBold" />
+                        <TextBox Text="{Binding BeaconComment}"
+                                 PlaceholderText="CozmoAPRS"
+                                 MaxLength="{x:Static protocol:AprsCodec.CommentMaxLength}"
+                                 ToolTip.Tip="Appended after GPS coordinates on Send Beacon (F1). Max 43 characters (APRS)." />
+                        <TextBlock Opacity="0.7"
+                                   FontSize="12"
+                                   Text="{Binding BeaconCommentLengthHint}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Beacon symbol"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBlock Text="Uncompressed APRS: symbol table between lat and lon (/ primary, \ alternate), symbol code after lon. Used when encoding TX beacons."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4,0,0">
+                    <StackPanel Grid.Column="0" Spacing="6">
+                        <TextBlock Text="Symbol table" Opacity="0.85" FontSize="12" />
+                        <ComboBox ItemsSource="{Binding SymbolTableChoices}"
+                                  SelectedItem="{Binding SymbolTable}"
+                                  MinHeight="32"
+                                  HorizontalAlignment="Stretch" />
+                        <TextBlock Text="Symbol code" Opacity="0.85" FontSize="12" Margin="0,4,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBox Text="{Binding SymbolCode}"
+                                     MaxLength="1"
+                                     Width="56"
+                                     FontFamily="Consolas, Courier New, monospace"
+                                     ToolTip.Tip="One printable APRS symbol character (after longitude)." />
+                            <Button Content="Pick…"
+                                    Click="OnPickSymbolClick"
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="Browse hessu primary and alternate symbol tables" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1"
+                                Spacing="6"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Right">
+                        <Button Background="#111"
+                                BorderBrush="#333"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8"
+                                Click="OnPickSymbolClick"
+                                ToolTip.Tip="Click to pick a symbol"
+                                IsVisible="{Binding HasSymbolPreview}">
+                            <Image Source="{Binding SymbolPreview}"
+                                   Width="48"
+                                   Height="48"
+                                   Stretch="Uniform" />
+                        </Button>
+                        <TextBlock Text="{Binding SymbolPreviewHint}"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   MaxWidth="160"
+                                   HorizontalAlignment="Center"
+                                   IsVisible="{Binding HasSymbolPreview}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Beacons use GPS + symbol + Beacon Comment from this page, with digipeater Path below."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Margin="0,4,0,0" />
 
                 <TextBlock Text="Path" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="Select a saved path or type a new one, then Add. Delete removes the selected saved path."
+                           Opacity="0.7"
+                           TextWrapping="Wrap"
+                           FontSize="12" />
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" Text="{Binding PathInput}" />
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding SavedPaths}"
+                              SelectedItem="{Binding SelectedSavedPath}"
+                              IsEditable="True"
+                              Text="{Binding PathInput}"
+                              HorizontalAlignment="Stretch"
+                              MinHeight="32" />
                     <Button Grid.Column="1" Content="Add" Command="{Binding AddPathCommand}" />
                     <Button Grid.Column="2" Content="Delete" Command="{Binding DeletePathCommand}" />
                 </Grid>
-                <ListBox ItemsSource="{Binding SavedPaths}"
-                         SelectedItem="{Binding SelectedSavedPath}"
-                         Height="140" />
 
                 <CheckBox Content="Send message acknowledgements"
                           IsChecked="{Binding SendMessageAcknowledgements}"
@@ -39,7 +134,7 @@
 
                 <TextBlock Text="Retry settings" FontWeight="SemiBold" Margin="0,12,0,0" />
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Retry messages up to" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Max Retry Count" VerticalAlignment="Center" />
                     <NumericUpDown Grid.Row="0" Grid.Column="1"
                                    Minimum="0" Maximum="99"
                                    Value="{Binding RetryCount}" />

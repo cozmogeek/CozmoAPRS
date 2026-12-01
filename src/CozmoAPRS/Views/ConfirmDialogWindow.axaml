@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CozmoAPRS.Views.ConfirmDialogWindow"
+        Title="Confirm"
+        Width="420" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8"
+                    Margin="0,16,0,0">
+            <Button Content="Delete"
+                    Width="90"
+                    Click="OnConfirmClick" />
+            <Button Content="Cancel"
+                    Width="90"
+                    IsDefault="True"
+                    Click="OnCancelClick" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="TitleText"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="BodyText"
+                       Opacity="0.85"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+    </DockPanel>
+</Window>

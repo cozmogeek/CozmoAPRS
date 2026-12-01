@@ -4,32 +4,82 @@
         x:Class="CozmoAPRS.Views.AprsIsConfigWindow"
         x:DataType="vm:AprsIsConfigViewModel"
         Title="APRS-IS Config"
-        Width="520" Height="480"
+        Width="540" Height="720"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
     <DockPanel Margin="16">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <TextBlock Text="{Binding ValidationError}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <Button Content="OK" Width="90" Click="OnOkClick" />
-            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding ValidationError}"
+                       Foreground="#F87171"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding ValidationError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="OK" Width="90" Click="OnOkClick" />
+                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+            </StackPanel>
         </StackPanel>
 
-        <ScrollViewer>
-            <StackPanel Spacing="10">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="0,0,4,0">
+            <!-- Right inset so the vertical scrollbar does not clip/cover controls -->
+            <StackPanel Spacing="10" Margin="0,0,16,0">
                 <CheckBox Content="Enable RF to iGate"
                           IsChecked="{Binding EnableRfToIgate}" />
                 <TextBlock TextWrapping="Wrap"
                            Opacity="0.75"
-                           Text="When enabled, packets heard over RF (TNC) are forwarded to APRS-IS — including other stations and digipeated/satellite echoes of your own traffic. Your local transmit is never sent directly to APRS-IS. Messaging UI never displays APRS-IS-sourced traffic." />
+                           Text="When enabled, packets heard over RF (TNC) may be forwarded to APRS-IS per the submit mode below. Your local transmit is never sent directly to APRS-IS. Messaging UI never displays APRS-IS-sourced traffic." />
+
+                <TextBlock Text="iGate submit mode" FontWeight="SemiBold" Margin="0,12,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Only submit directly heard packets"
+                             IsChecked="{Binding SubmitModeDirectOnly}"
+                             Margin="0,4,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Submit all packets"
+                             IsChecked="{Binding SubmitModeAll}"
+                             Margin="0,2,0,0" />
+                <RadioButton GroupName="IgateSubmitMode"
+                             Content="Submit directly heard packets plus any repeated by:"
+                             IsChecked="{Binding SubmitModeDirectOrListedDigis}"
+                             Margin="0,2,0,0" />
+                <TextBox Text="{Binding AllowedIgateDigipeaters}"
+                         PlaceholderText="RS0ISS,DP0SNX,BJ1SI"
+                         IsEnabled="{Binding AllowedDigipeatersEnabled}"
+                         Margin="24,4,0,0"
+                         ToolTip.Tip="Comma-separated callsigns. A packet is iGated if heard direct, if its digi path includes one of these calls (used or unused), or if its AX.25 source matches (ISS beacons)." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Margin="24,2,0,0"
+                           Text="Mode 3 matches digi path tokens and source callsign (SSID optional; trailing * ignored), e.g. RS0ISS*, DP0SNX-1, or source RS0ISS-4." />
+
+                <TextBlock Text="APRS-IS login callsign (optional)" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBox Text="{Binding LoginCallsign}"
+                         PlaceholderText="e.g. KM7DOS-10 (blank = same as APRS Config)"
+                         ToolTip.Tip="Used for APRS-IS user login and ,qAR,IGATECALL. Leave blank to use the RF callsign from APRS Config." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="aprsc forces TCPIP*,qAC whenever FROMCALL equals the verified login — digipeat path and qAR are wiped. To keep RF iGate path for your own digipeated beacons/messages, log in with a different SSID than RF TX (e.g. RF KM7DOS, login KM7DOS-10). Same base callsign passcode works." />
 
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBox Text="{Binding Passcode}" PasswordChar="•" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Grid.Column="0"
+                             Text="{Binding Passcode}"
+                             PlaceholderText="e.g. 13023" />
+                    <Button Grid.Column="1"
+                            Content="Generate"
+                            Command="{Binding GeneratePasscodeCommand}"
+                            ToolTip.Tip="Generate passcode from the callsign in APRS Config (DO3SWW / standard APRS-IS algorithm). Same code works for any login SSID of that call." />
+                </Grid>
 
                 <TextBlock Text="APRS-IS Server" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <ListBox ItemsSource="{Binding Servers}"
-                         SelectedItem="{Binding SelectedServer}"
-                         Height="150" />
+                <ComboBox ItemsSource="{Binding Servers}"
+                          SelectedItem="{Binding SelectedServer}"
+                          HorizontalAlignment="Stretch"
+                          MinHeight="32" />
 
                 <TextBlock Text="Server Port" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding ServerPort}" />
@@ -37,6 +87,25 @@
                 <CheckBox Content="Connect APRS-IS automatically"
                           IsChecked="{Binding ConnectAutomatically}"
                           Margin="0,8,0,0" />
+                <TextBlock Text="Reconnect delay (seconds)"
+                           Margin="0,8,0,0"
+                           IsEnabled="{Binding ConnectAutomatically}" />
+                <NumericUpDown Minimum="0" Maximum="3600"
+                               Value="{Binding ReconnectDelaySeconds}"
+                               IsEnabled="{Binding ConnectAutomatically}" />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="Wait this long after a failed connect or drop before retrying when auto-connect is on. Default 5. Failures are written to the Log." />
+
+                <CheckBox Content="Log APRS-IS debug to Log pane"
+                          IsChecked="{Binding LogDebugToHistory}"
+                          Margin="0,8,0,0"
+                          ToolTip.Tip="Append connect/disconnect, # logresp, and each RF→iGate submit to the Log (sky-blue). Errors always appear in amber." />
+                <TextBlock TextWrapping="Wrap"
+                           Opacity="0.75"
+                           FontSize="12"
+                           Text="When enabled, the Log shows connect/disconnect, server # logresp lines, and every RF→iGate packet submit. Failures always appear (amber) even when this is off. Log is capped at 500 lines." />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

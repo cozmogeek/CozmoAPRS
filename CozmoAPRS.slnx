@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/CozmoAPRS/CozmoAPRS.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CozmoAPRS.Tests/CozmoAPRS.Tests.csproj" />
+  </Folder>
 </Solution>

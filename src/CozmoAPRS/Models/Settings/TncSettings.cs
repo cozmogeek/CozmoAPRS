@@ -39,6 +39,9 @@ public sealed class TncSettings
     public int KissTxPort { get; set; }
     public bool AutoReconnect { get; set; } = true;
 
+    /// <summary>Seconds to wait before auto-reconnect after a drop or failed connect (default 5).</summary>
+    public int ReconnectDelaySeconds { get; set; } = 5;
+
     // Serial KISS
     public string ComPort { get; set; } = string.Empty;
     public int BaudRate { get; set; } = 9600;

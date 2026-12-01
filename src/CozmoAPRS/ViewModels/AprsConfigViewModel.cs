@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models.Settings;
+using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 
 namespace CozmoAPRS.ViewModels;
@@ -15,6 +17,24 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _location = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BeaconCommentLengthHint))]
+    private string _beaconComment = "CozmoAPRS";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSymbolPreview))]
+    [NotifyPropertyChangedFor(nameof(SymbolPreviewHint))]
+    private string _symbolTable = "/";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSymbolPreview))]
+    [NotifyPropertyChangedFor(nameof(SymbolPreviewHint))]
+    private string _symbolCode = "d";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSymbolPreview))]
+    private Bitmap? _symbolPreview;
 
     [ObservableProperty]
     private string _pathInput = "ARISS,DP0SNX";
@@ -36,6 +56,28 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     public ObservableCollection<string> SavedPaths { get; } = [];
 
+    /// <summary>Display labels for primary/alternate symbol tables.</summary>
+    public IReadOnlyList<string> SymbolTableChoices { get; } =
+    [
+        "/  Primary",
+        "\\  Alternate"
+    ];
+
+    public string BeaconCommentLengthHint =>
+        $"{BeaconComment?.Length ?? 0}/{AprsCodec.CommentMaxLength} characters (APRS max)";
+
+    public bool HasSymbolPreview => SymbolPreview is not null;
+
+    public string SymbolPreviewHint
+    {
+        get
+        {
+            var table = ResolveUiSymbolTable();
+            var code = ResolveUiSymbolCode();
+            return AprsSymbolCatalog.Describe(table, code);
+        }
+    }
+
     public AprsConfigViewModel(SettingsService settings)
     {
         _settings = settings;
@@ -46,6 +88,31 @@ public partial class AprsConfigViewModel : ViewModelBase
     {
         Callsign = aprs.Callsign;
         Location = aprs.Location;
+        BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment)
+            ? "CozmoAPRS"
+            : AprsCodec.SanitizeComment(aprs.BeaconComment);
+
+        // Persisted table/code; if still defaults but Location embeds another symbol, seed from Location.
+        var table = aprs.ResolveSymbolTable();
+        var code = aprs.ResolveSymbolCode();
+        if ((string.IsNullOrWhiteSpace(aprs.SymbolCode) || aprs.SymbolCode == "d") &&
+            AprsCodec.TryNormalizeUncompressed(aprs.Location ?? string.Empty, out var normalized) &&
+            normalized.Length >= 19)
+        {
+            var embeddedTable = normalized[8];
+            var embeddedCode = normalized[18];
+            if (embeddedCode != 'd')
+            {
+                if (embeddedTable is '/' or '\\')
+                    table = embeddedTable;
+                code = embeddedCode;
+            }
+        }
+
+        SymbolTable = table == '\\' ? "\\  Alternate" : "/  Primary";
+        SymbolCode = code.ToString();
+        RefreshSymbolPreview();
+
         PathInput = aprs.SelectedPath;
         SendMessageAcknowledgements = aprs.SendMessageAcknowledgements;
         RetryCount = aprs.RetryCount;
@@ -54,6 +121,22 @@ public partial class AprsConfigViewModel : ViewModelBase
         foreach (var p in aprs.SavedPaths)
             SavedPaths.Add(p);
         SelectedSavedPath = aprs.SelectedPath;
+    }
+
+    partial void OnBeaconCommentChanged(string value)
+    {
+        if (value is null || value.Length <= AprsCodec.CommentMaxLength)
+            return;
+        BeaconComment = value[..AprsCodec.CommentMaxLength];
+    }
+
+    partial void OnSymbolTableChanged(string value) => RefreshSymbolPreview();
+
+    partial void OnSymbolCodeChanged(string value)
+    {
+        if (value is { Length: > 1 })
+            SymbolCode = value[..1];
+        RefreshSymbolPreview();
     }
 
     partial void OnSelectedSavedPathChanged(string? value)
@@ -99,6 +182,15 @@ public partial class AprsConfigViewModel : ViewModelBase
             return false;
         }
 
+        var table = ResolveUiSymbolTable();
+        var code = ResolveUiSymbolCode();
+        if (SymbolCode.Trim().Length == 0)
+        {
+            error = "Symbol code is required (one printable APRS character after longitude).";
+            ValidationError = error;
+            return false;
+        }
+
         if (RetryCount < 0)
         {
             error = "Retry count must be 0 or greater.";
@@ -113,16 +205,29 @@ public partial class AprsConfigViewModel : ViewModelBase
             return false;
         }
 
+        // Editable ComboBox can leave PathInput blank on OK; fall back to the selected saved path.
         var path = PathInput.Trim();
-        if (!string.IsNullOrWhiteSpace(path) &&
-            !SavedPaths.Contains(path, StringComparer.OrdinalIgnoreCase))
-        {
+        if (string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(SelectedSavedPath))
+            path = SelectedSavedPath.Trim();
+        if (string.IsNullOrWhiteSpace(path))
+            path = AprsSettings.DefaultPaths[0];
+
+        if (!SavedPaths.Contains(path, StringComparer.OrdinalIgnoreCase))
             SavedPaths.Add(path);
-        }
 
         var aprs = _settings.Current.Aprs;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
-        aprs.Location = Location.Trim();
+        aprs.SymbolTable = table.ToString();
+        aprs.SymbolCode = code.ToString();
+
+        // Keep Location lat/lon in sync with the configured table/code for uncompressed forms.
+        var location = Location.Trim();
+        if (AprsCodec.TryNormalizeUncompressed(location, out var normalized, table, code, forceSymbol: true))
+            location = normalized;
+        aprs.Location = location;
+
+        var comment = AprsCodec.SanitizeComment(BeaconComment);
+        aprs.BeaconComment = string.IsNullOrWhiteSpace(comment) ? "CozmoAPRS" : comment;
         aprs.SelectedPath = path;
         aprs.SendMessageAcknowledgements = SendMessageAcknowledgements;
         aprs.RetryCount = RetryCount;
@@ -133,10 +238,51 @@ public partial class AprsConfigViewModel : ViewModelBase
         return true;
     }
 
+    /// <summary>Apply a selection from the hessu symbol picker into the config fields.</summary>
+    public void ApplyPickedSymbol(char table, char code)
+    {
+        SymbolTable = table == '\\' ? "\\  Alternate" : "/  Primary";
+        SymbolCode = AprsCodec.NormalizeSymbolCode(code).ToString();
+        RefreshSymbolPreview();
+    }
+
+    public char CurrentSymbolTable => ResolveUiSymbolTable();
+    public char CurrentSymbolCode => ResolveUiSymbolCode();
+
+    private void RefreshSymbolPreview()
+    {
+        try
+        {
+            SymbolPreview = AprsSymbolCatalog.GetIcon(ResolveUiSymbolTable(), ResolveUiSymbolCode(), size: 48);
+        }
+        catch
+        {
+            SymbolPreview = null;
+        }
+    }
+
+    private char ResolveUiSymbolTable()
+    {
+        var text = (SymbolTable ?? string.Empty).Trim();
+        if (text.StartsWith('\\'))
+            return '\\';
+        if (text.StartsWith('/'))
+            return '/';
+        return AprsCodec.DefaultSymbolTable;
+    }
+
+    private char ResolveUiSymbolCode()
+    {
+        var text = (SymbolCode ?? string.Empty).Trim();
+        if (text.Length == 0)
+            return AprsCodec.DefaultSymbolCode;
+        return AprsCodec.NormalizeSymbolCode(text[0]);
+    }
+
     private static bool LooksLikeAprsLocation(string location)
     {
         // Accept common APRS uncompressed forms; light validation for scaffold.
-        // Examples: 4903.50N/07201.75W or 4903.50N\07201.75W-
+        // Examples: 4903.50N/07201.75W or 4903.50N/07201.75Wd
         return location.Length >= 8 &&
                (location.Contains('/') || location.Contains('\\')) &&
                (location.Contains('N', StringComparison.OrdinalIgnoreCase) ||

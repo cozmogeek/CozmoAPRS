@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -13,6 +14,19 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        // AvaloniaXamlLoader.Load(this) is a throwing stub unless CompileAvaloniaXaml rewrites
+        // the call site. Invoke the XAMLIL trampoline directly when present so App still loads
+        // if weaving of Load(this) was skipped but XAML compilation ran.
+        var trampoline = typeof(App).GetMethod(
+            "!XamlIlPopulateTrampoline",
+            BindingFlags.Static | BindingFlags.NonPublic);
+
+        if (trampoline is not null)
+        {
+            trampoline.Invoke(null, [this]);
+            return;
+        }
+
         AvaloniaXamlLoader.Load(this);
     }
 

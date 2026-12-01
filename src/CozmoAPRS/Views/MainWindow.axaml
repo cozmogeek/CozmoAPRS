@@ -1,14 +1,13 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
-        xmlns:conv="using:CozmoAPRS.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
         x:Class="CozmoAPRS.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         x:Name="RootWindow"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/cozmoaprs-logo.ico"
         Width="1100" Height="700"
         MinWidth="900" MinHeight="560"
         Title="CozmoAPRS">
@@ -16,6 +15,13 @@
     <Design.DataContext>
         <vm:MainViewModel />
     </Design.DataContext>
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="F1" Command="{Binding SendBeaconCommand}" />
+        <KeyBinding Gesture="F6"
+                    Command="{Binding OpenSendMessageCommand}"
+                    CommandParameter="{Binding #RootWindow}" />
+    </Window.KeyBindings>
 
     <DockPanel>
         <Menu DockPanel.Dock="Top">
@@ -33,6 +39,11 @@
                           Command="{Binding OpenAprsIsConfigCommand}"
                           CommandParameter="{Binding #RootWindow}" />
             </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About CozmoAPRS…"
+                          Command="{Binding OpenAboutCommand}"
+                          CommandParameter="{Binding #RootWindow}" />
+            </MenuItem>
         </Menu>
 
         <Border DockPanel.Dock="Bottom"
@@ -44,10 +55,11 @@
                 <StackPanel Orientation="Horizontal" Spacing="10" Grid.Column="0">
                     <Button Classes="status-light"
                             Command="{Binding ToggleAprsIsCommand}"
-                            ToolTip.Tip="Click to enable/disable APRS-IS">
+                            ToolTip.Tip="Click to enable/disable APRS-IS (requires a real callsign, not blank or N0CALL)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse Width="12" Height="12"
-                                     Fill="{Binding AprsIsState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                                     Fill="{Binding AprsIsBrush}"
+                                     ToolTip.Tip="Flashes yellowish-green ~0.5s on any APRS-IS # server line (incl. keepalives)" />
                             <TextBlock Text="{Binding AprsIsStatusText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -56,31 +68,56 @@
                             ToolTip.Tip="Click to connect/disconnect TNC">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse Width="12" Height="12"
-                                     Fill="{Binding TncState, Converter={x:Static conv:ConnectionStateToBrushConverter.Instance}}" />
+                                     Fill="{Binding TncBrush}"
+                                     ToolTip.Tip="Yellow while Connecting; green when Connected" />
                             <TextBlock Text="{Binding TncStatusText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            VerticalAlignment="Center"
+                            Margin="12,0,8,0"
+                            ToolTip.Tip="Flashes green ~0.5s on any RF packet heard from the TNC">
+                    <TextBlock Text="RX:"
+                               VerticalAlignment="Center"
+                               Classes="muted" />
+                    <Ellipse Width="12"
+                             Height="12"
+                             VerticalAlignment="Center"
+                             Fill="{Binding RxBrush}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3"
                            Text="{Binding StatusClock}"
                            VerticalAlignment="Center"
                            Classes="muted"
-                           Margin="12,0,0,0" />
+                           FontFamily="Consolas, Courier New, monospace"
+                           TextAlignment="Right"
+                           MinWidth="168"
+                           Margin="4,0,0,0"
+                           ToolTip.Tip="UTC time (fixed-width so the RX light does not shift)" />
             </Grid>
         </Border>
 
         <Border DockPanel.Dock="Top" Padding="8" Background="#222">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Content="Send Message"
+                <Button Content="Send Message (F6)"
                         Command="{Binding OpenSendMessageCommand}"
-                        CommandParameter="{Binding #RootWindow}" />
-                <Button Content="Send Beacon"
-                        Command="{Binding SendBeaconCommand}" />
+                        CommandParameter="{Binding #RootWindow}"
+                        ToolTip.Tip="Compose and send a message (F6)" />
+                <Button Content="Send Beacon (F1)"
+                        Command="{Binding SendBeaconCommand}"
+                        ToolTip.Tip="Send position beacon (F1)" />
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"
                         CommandParameter="{Binding #RootWindow}" />
                 <Separator />
+                <Button Content="Cleanup…"
+                        Command="{Binding OpenCleanupCommand}"
+                        CommandParameter="{Binding #RootWindow}"
+                        ToolTip.Tip="Open cleanup options (beacons, messages, age)" />
                 <Button Content="APRS Config"
                         Command="{Binding OpenAprsConfigCommand}"
                         CommandParameter="{Binding #RootWindow}" />
@@ -93,66 +130,334 @@
             </StackPanel>
         </Border>
 
-        <Grid ColumnDefinitions="280,*" Margin="0">
+        <Grid x:Name="MainSplitGrid" Margin="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" MinWidth="160" MaxWidth="640" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+            </Grid.ColumnDefinitions>
+
             <Border Grid.Column="0"
-                    BorderBrush="#333"
-                    BorderThickness="0,0,1,0"
                     Background="#1E1E1E">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="Traffic"
-                               FontWeight="SemiBold"
-                               Margin="12,10,12,6" />
+                    <StackPanel DockPanel.Dock="Top" Margin="12,10,12,6" Spacing="6">
+                        <TextBlock Text="Traffic"
+                                   FontWeight="SemiBold" />
+                        <CheckBox Content="Only show direct packets"
+                                  IsChecked="{Binding OnlyShowDirectPackets}"
+                                  ToolTip.Tip="Hide digipeated-only traffic; keep packets heard direct (empty digi path) and your local TX" />
+                    </StackPanel>
                     <TreeView ItemsSource="{Binding RootNodes}"
                               SelectedItem="{Binding SelectedNode}"
                               Margin="4"
-                              DoubleTapped="OnTreeDoubleTapped">
+                              DoubleTapped="OnTreeDoubleTapped"
+                              KeyDown="OnTreeKeyDown">
+                        <TreeView.Styles>
+                            <!-- Keep VM IsExpanded in sync so rebuild can restore open nodes -->
+                            <Style Selector="TreeViewItem" x:DataType="vm:TreeNodeViewModel">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.Styles>
+                        <TreeView.KeyBindings>
+                            <KeyBinding Gesture="Delete" Command="{Binding DeleteSelectedStationCommand}" />
+                        </TreeView.KeyBindings>
                         <TreeView.ItemTemplate>
-                            <TreeDataTemplate ItemsSource="{Binding Children}">
-                                <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" />
+                            <TreeDataTemplate ItemsSource="{Binding Children}"
+                                              DataType="vm:TreeNodeViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <StackPanel.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Delete all messages for this callsign"
+                                                      Command="{Binding #RootWindow.((vm:MainViewModel)DataContext).DeleteStationNodeCommand}"
+                                                      CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </StackPanel.ContextMenu>
+                                    <TextBlock Text="•"
+                                               Width="10"
+                                               FontWeight="Bold"
+                                               Foreground="{Binding TitleForeground}"
+                                               VerticalAlignment="Center"
+                                               IsVisible="{Binding HasUnread}"
+                                               ToolTip.Tip="Unread message or beacon — select this entry to clear" />
+                                    <TextBlock Text="{Binding Title}"
+                                               Foreground="{Binding TitleForeground}"
+                                               TextWrapping="NoWrap"
+                                               VerticalAlignment="Center" />
+                                    <Image Source="{Binding SymbolImage}"
+                                           Width="14"
+                                           Height="14"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding HasSymbol}" />
+                                </StackPanel>
                             </TreeDataTemplate>
                         </TreeView.ItemTemplate>
                     </TreeView>
                 </DockPanel>
             </Border>
 
-            <Grid Grid.Column="1" RowDefinitions="*,180">
-                <DockPanel Grid.Row="0" Margin="12">
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="{Binding DetailTitle}"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,8" />
-                    <TextBlock DockPanel.Dock="Top"
-                               Text="Double-click a callsign in the tree to compose a message."
-                               Classes="muted"
-                               Margin="0,0,0,8"
-                               FontSize="12" />
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <TextBlock Text="{Binding DetailBody}"
-                                   TextWrapping="Wrap"
-                                   FontFamily="Consolas, Courier New, monospace" />
-                    </ScrollViewer>
-                </DockPanel>
+            <GridSplitter Grid.Column="1"
+                          Width="5"
+                          ResizeDirection="Columns"
+                          Background="#333"
+                          PointerReleased="OnTreeSplitterPointerReleased" />
 
-                <Border Grid.Row="1"
+            <Grid x:Name="DetailHistorySplitGrid" Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="120" />
+                    <RowDefinition Height="5" />
+                    <RowDefinition Height="180" MinHeight="100" MaxHeight="600" />
+                </Grid.RowDefinitions>
+
+                <Grid x:Name="TrafficDetailSplitGrid" Grid.Row="0" Margin="12,12,12,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="220" MinHeight="80" MaxHeight="600" />
+                        <RowDefinition Height="5" />
+                        <RowDefinition Height="*" MinHeight="80" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" IsVisible="{Binding HasTrafficList}">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding DetailTitle}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6"
+                                   DoubleTapped="OnDetailTitleDoubleTapped"
+                                   ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Click a column header to sort (Time defaults newest-first). Select a row for details below."
+                                   Classes="muted"
+                                   Margin="0,0,0,6"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <Border Background="#161616"
+                                BorderBrush="#333"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top"
+                                      ColumnDefinitions="150,90,90,44,*,48,52"
+                                      Margin="6,2,6,2"
+                                      Background="#222">
+                                    <Button Grid.Column="0" Classes="traffic-sort" Content="Time"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Time"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="1" Classes="traffic-sort" Content="From"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="From"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="2" Classes="traffic-sort" Content="To"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="To"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="3" Classes="traffic-sort" Content="Dir"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Dir"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="4" Classes="traffic-sort" Content="Body"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Body"
+                                            HorizontalContentAlignment="Left" />
+                                    <Button Grid.Column="5" Classes="traffic-sort" Content="RF"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="Direct"
+                                            ToolTip.Tip="Heard direct"
+                                            HorizontalContentAlignment="Center" />
+                                    <Button Grid.Column="6" Classes="traffic-sort" Content="iG"
+                                            Command="{Binding SortTrafficListCommand}" CommandParameter="iGated"
+                                            ToolTip.Tip="iGated"
+                                            HorizontalContentAlignment="Center" />
+                                </Grid>
+                                <ListBox Classes="traffic-list"
+                                         ItemsSource="{Binding TrafficListItems}"
+                                         SelectedItem="{Binding SelectedTrafficItem}"
+                                         Background="Transparent"
+                                         BorderThickness="0">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TrafficListItemViewModel">
+                                            <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0">
+                                                <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
+                                                           FontFamily="Consolas, Courier New, monospace" FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding From}" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding To}" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="11"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="4" Text="{Binding Body}" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="5" Text="{Binding Direct}" FontSize="11"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="6" Text="{Binding Igated}" FontSize="11"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
+
+                    <GridSplitter Grid.Row="1"
+                                  Height="5"
+                                  HorizontalAlignment="Stretch"
+                                  ResizeDirection="Rows"
+                                  Background="#333"
+                                  IsVisible="{Binding HasTrafficList}"
+                                  PointerReleased="OnTrafficListSplitterPointerReleased" />
+
+                    <DockPanel Grid.Row="2" Margin="0,4,0,0">
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="{Binding DetailTitle}"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,8"
+                                   IsVisible="{Binding HasNoTrafficList}"
+                                   DoubleTapped="OnDetailTitleDoubleTapped"
+                                   ToolTip.Tip="Double-click a callsign for aprs.fi raw packets" />
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Select a callsign or From/To entry in the traffic tree."
+                                   Classes="muted"
+                                   Margin="0,0,0,8"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasNoTrafficList}" />
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <Border Background="#111"
+                                        CornerRadius="4"
+                                        Padding="4"
+                                        HorizontalAlignment="Left"
+                                        IsVisible="{Binding HasDetailSymbol}">
+                                    <Image Source="{Binding DetailSymbolImage}"
+                                           Width="32"
+                                           Height="32"
+                                           Stretch="Uniform" />
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding DetailFields}"
+                                              IsVisible="{Binding HasStructuredDetail}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="88,*" Margin="0,0,0,4">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Label}"
+                                                           Opacity="0.65"
+                                                           FontSize="12"
+                                                           VerticalAlignment="Top" />
+                                                <SelectableTextBlock Grid.Column="1"
+                                                                     Text="{Binding Value}"
+                                                                     TextWrapping="Wrap"
+                                                                     FontSize="13"
+                                                                     Focusable="True"
+                                                                     PointerPressed="OnSelectableTextPointerPressed"
+                                                                     DoubleTapped="OnDetailBodyDoubleTapped"
+                                                                     ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                                    <SelectableTextBlock.ContextMenu>
+                                                        <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                                     Closed="OnSelectableTextContextMenuClosed">
+                                                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                                            <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                                        </ContextMenu>
+                                                    </SelectableTextBlock.ContextMenu>
+                                                </SelectableTextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Spacing="4" IsVisible="{Binding HasStructuredDetail}">
+                                    <TextBlock Text="Raw" Opacity="0.65" FontSize="12" FontWeight="SemiBold" />
+                                    <Border Background="#222" CornerRadius="4" Padding="8">
+                                        <SelectableTextBlock Text="{Binding DetailRaw}"
+                                                             TextWrapping="Wrap"
+                                                             FontFamily="Consolas, Courier New, monospace"
+                                                             FontSize="12"
+                                                             Focusable="True"
+                                                             PointerPressed="OnSelectableTextPointerPressed"
+                                                             DoubleTapped="OnDetailBodyDoubleTapped"
+                                                             ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                            <SelectableTextBlock.ContextMenu>
+                                            <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                         Closed="OnSelectableTextContextMenuClosed">
+                                                <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                                <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                            </ContextMenu>
+                                            </SelectableTextBlock.ContextMenu>
+                                        </SelectableTextBlock>
+                                    </Border>
+                                </StackPanel>
+                                <SelectableTextBlock Text="{Binding DetailBody}"
+                                                     TextWrapping="Wrap"
+                                                     FontFamily="Consolas, Courier New, monospace"
+                                                     IsVisible="{Binding HasPlainDetail}"
+                                                     Focusable="True"
+                                                     PointerPressed="OnSelectableTextPointerPressed"
+                                                     DoubleTapped="OnDetailBodyDoubleTapped"
+                                                     ToolTip.Tip="Select text and Ctrl+C or right-click Copy. Double-click callsign (raw) or GPS coords (map)">
+                                    <SelectableTextBlock.ContextMenu>
+                                        <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                 Closed="OnSelectableTextContextMenuClosed">
+                                            <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnLogCopyClick" />
+                                            <MenuItem Header="Copy line" Click="OnLogCopyLineClick" />
+                                        </ContextMenu>
+                                    </SelectableTextBlock.ContextMenu>
+                                </SelectableTextBlock>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+
+                <GridSplitter Grid.Row="1"
+                              Height="5"
+                              HorizontalAlignment="Stretch"
+                              ResizeDirection="Rows"
+                              Background="#333"
+                              PointerReleased="OnHistorySplitterPointerReleased" />
+
+                <Border Grid.Row="2"
                         BorderBrush="#333"
                         BorderThickness="0,1,0,0"
                         Background="#181818"
                         Padding="12">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top"
-                                   Text="Message history (UTC)"
-                                   FontWeight="SemiBold"
-                                   Margin="0,0,0,6" />
-                        <TextBox Text="{Binding HistoryText}"
-                                 IsReadOnly="True"
-                                 AcceptsReturn="True"
-                                 TextWrapping="NoWrap"
-                                 FontFamily="Consolas, Courier New, monospace"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                 ScrollViewer.VerticalScrollBarVisibility="Auto" />
+                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                            <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                                <TextBlock Text="Log (UTC)"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="Newest 500 lines. Multi-line select - drag / Shift+arrows, Ctrl+C or right-click Copy. Double-click callsign -> raw; GPS -> map."
+                                           Classes="muted"
+                                           FontSize="11"
+                                           Margin="0,2,0,0"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Jump to bottom"
+                                    Command="{Binding JumpHistoryToBottomCommand}"
+                                    Padding="10,4"
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="Scroll to the newest log line" />
+                        </Grid>
+                        <ScrollViewer x:Name="HistoryScrollViewer"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollBarVisibility="Auto"
+                                      ScrollChanged="OnHistoryScrollChanged">
+                            <!-- One SelectableTextBlock so selection can span lines; colors via Run Inlines. -->
+                            <SelectableTextBlock x:Name="HistoryLogText"
+                                                 FontFamily="Consolas, Courier New, monospace"
+                                                 TextWrapping="NoWrap"
+                                                 Focusable="True"
+                                                 PointerPressed="OnSelectableTextPointerPressed"
+                                                 DoubleTapped="OnHistoryLineDoubleTapped"
+                                                 ToolTip.Tip="Drag or Shift+arrow to select across lines. Ctrl+C / right-click Copy. Double-click callsign (raw) or GPS (map).">
+                                <SelectableTextBlock.ContextMenu>
+                                    <ContextMenu Opening="OnSelectableTextContextMenuOpening"
+                                                 Closed="OnSelectableTextContextMenuClosed">
+                                        <MenuItem Header="Copy"
+                                                  InputGesture="Ctrl+C"
+                                                  Click="OnLogCopyClick" />
+                                        <MenuItem Header="Copy line"
+                                                  Click="OnLogCopyLineClick" />
+                                        <MenuItem Header="Select all"
+                                                  Click="OnLogSelectAllClick" />
+                                    </ContextMenu>
+                                </SelectableTextBlock.ContextMenu>
+                            </SelectableTextBlock>
+                        </ScrollViewer>
                     </DockPanel>
                 </Border>
             </Grid>

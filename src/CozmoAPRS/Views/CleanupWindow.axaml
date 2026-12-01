@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:CozmoAPRS.ViewModels"
+        x:Class="CozmoAPRS.Views.CleanupWindow"
+        x:DataType="vm:CleanupViewModel"
+        x:Name="RootCleanup"
+        Title="Cleanup"
+        Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,16,0,0">
+            <Button Content="Close" Width="90" Click="OnCloseClick" IsDefault="True" />
+        </StackPanel>
+
+        <StackPanel Spacing="12">
+            <TextBlock Text="Remove traffic from the tree. Message cleanup keeps anything to or from your callsign (Direct Inbox, Outbox / Sent, and RF echoes of your own TX)."
+                       TextWrapping="Wrap"
+                       Opacity="0.85" />
+
+            <Button Content="Delete all beacons"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,8"
+                    Command="{Binding DeleteAllBeaconsCommand}"
+                    CommandParameter="{Binding #RootCleanup}"
+                    ToolTip.Tip="Remove every beacon, including your own TX beacons. Asks for confirmation." />
+
+            <Button Content="Delete all messages not to or from yourself"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left"
+                    Padding="12,8"
+                    Command="{Binding DeleteMessagesNotInvolvingSelfCommand}"
+                    ToolTip.Tip="Keep messages where From or To matches your APRS Config callsign; remove other overheard messages. Beacons are not affected." />
+
+            <TextBlock Text="Delete beacons older than"
+                       FontWeight="SemiBold"
+                       Margin="0,4,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox Grid.Column="0"
+                          ItemsSource="{Binding BeaconAgeChoices}"
+                          SelectedItem="{Binding SelectedBeaconAge}"
+                          MinHeight="32"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Age is measured from each beacon's UTC timestamp. Choice is not saved." />
+                <Button Grid.Column="1"
+                        Content="Delete"
+                        MinWidth="90"
+                        Padding="12,8"
+                        Command="{Binding DeleteOldBeaconsCommand}"
+                        ToolTip.Tip="Remove beacons older than the selected number of days" />
+            </Grid>
+            <TextBlock Text="Options: 1, 2, 5, 7, 14, or 30 days. Includes own TX beacons that are older than the cutoff."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12" />
+
+            <TextBlock Text="Delete messages/beacons repeated by"
+                       FontWeight="SemiBold"
+                       Margin="0,4,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                  IsEnabled="{Binding HasDigipeaterChoices}">
+                <ComboBox Grid.Column="0"
+                          ItemsSource="{Binding DigipeaterChoices}"
+                          SelectedItem="{Binding SelectedDigipeater}"
+                          MinHeight="32"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Digipeater callsigns found in current message and beacon paths (e.g. WIDE1-1, JUPITR)." />
+                <Button Grid.Column="1"
+                        Content="Delete"
+                        MinWidth="90"
+                        Padding="12,8"
+                        Command="{Binding DeleteByDigipeaterCommand}"
+                        CommandParameter="{Binding #RootCleanup}"
+                        ToolTip.Tip="Remove messages and beacons that include this digipeater in their path" />
+            </Grid>
+            <TextBlock Text="No digipeater paths in stored traffic."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12"
+                       IsVisible="{Binding NoDigipeaterChoices}" />
+            <TextBlock Text="Lists digipeaters currently present in stored paths. Trailing * (used flag) is ignored for matching."
+                       TextWrapping="Wrap"
+                       Opacity="0.75"
+                       FontSize="12"
+                       IsVisible="{Binding HasDigipeaterChoices}" />
+
+            <TextBlock Text="{Binding Status}"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,0" />
+        </StackPanel>
+    </DockPanel>
+</Window>

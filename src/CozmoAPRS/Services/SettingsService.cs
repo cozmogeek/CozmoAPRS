@@ -16,12 +16,16 @@ public sealed class SettingsService
     public AppSettings Current { get; private set; } = new();
 
     public SettingsService()
+        : this(AppDataPaths.SettingsFile)
     {
-        var dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "CozmoAPRS");
-        Directory.CreateDirectory(dir);
-        _settingsPath = Path.Combine(dir, "settings.json");
+    }
+
+    /// <summary>Create a settings service that reads/writes a specific JSON file (tests use a temp path).</summary>
+    public SettingsService(string settingsPath)
+    {
+        _settingsPath = string.IsNullOrWhiteSpace(settingsPath)
+            ? AppDataPaths.SettingsFile
+            : settingsPath;
         Load();
     }
 
@@ -50,6 +54,9 @@ public sealed class SettingsService
     public void Save()
     {
         EnsureDefaults(Current);
+        var dir = Path.GetDirectoryName(_settingsPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
         var json = JsonSerializer.Serialize(Current, JsonOptions);
         File.WriteAllText(_settingsPath, json);
     }

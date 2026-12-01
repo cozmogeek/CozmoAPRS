@@ -1,0 +1,11 @@
+﻿APRS symbol graphics
+====================
+
+This application embeds raster APRS symbol sprites from:
+
+  https://github.com/hessu/aprs-symbols/
+
+Created by Heikki Hannikainen, OH7LZB (aprs.fi high-resolution symbol set).
+
+If you use or redistribute these symbols, provide a pointer to that source.
+Per-symbol copyright and licensing details are in COPYRIGHT.md in this folder.

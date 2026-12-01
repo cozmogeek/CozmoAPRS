@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
+        xmlns:protocol="using:CozmoAPRS.Protocol"
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
@@ -9,10 +10,15 @@
         CanResize="False">
 
     <DockPanel Margin="16">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <TextBlock Text="{Binding Error}" Foreground="#F87171" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="240" TextWrapping="Wrap" />
-            <Button Content="Send" Width="90" Click="OnSendClick" />
-            <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
+            <TextBlock Text="{Binding Error}"
+                       Foreground="#F87171"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Send" Width="90" Click="OnSendClick" />
+                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+            </StackPanel>
         </StackPanel>
 
         <StackPanel Spacing="10">
@@ -26,12 +32,22 @@
             <TextBox Text="{Binding Body}"
                      AcceptsReturn="True"
                      Height="140"
-                     TextWrapping="Wrap" />
-
-            <TextBlock Text="Messages are sent via RF (TNC) only. They are iGated only if heard again over RF."
-                       Opacity="0.7"
-                       TextWrapping="Wrap"
-                       FontSize="12" />
+                     TextWrapping="Wrap"
+                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}" />
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Opacity="0.7"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           Text="{Binding CharactersRemainingHint}" />
+                <TextBlock Grid.Column="1"
+                           Opacity="0.85"
+                           FontSize="12"
+                           FontFamily="Consolas,Courier New,monospace"
+                           VerticalAlignment="Center"
+                           Text="{Binding MessageIdHint}"
+                           ToolTip.Tip="APRS message ID (wire form is {id). Used for acknowledgement correlation." />
+            </Grid>
         </StackPanel>
     </DockPanel>
 </Window>
