@@ -7,7 +7,7 @@
         x:Class="CozmoAPRS.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         x:Name="RootWindow"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/cozmoaprs-logo.ico"
         Width="1100" Height="700"
         MinWidth="900" MinHeight="560"
         Title="CozmoAPRS">

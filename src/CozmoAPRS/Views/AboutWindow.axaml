@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CozmoAPRS.Views.AboutWindow"
         Title="About CozmoAPRS"
+        Icon="/Assets/cozmoaprs-logo.ico"
         Width="520"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
@@ -18,11 +19,20 @@
                 Click="OnCloseClick" />
 
         <StackPanel Spacing="12">
-            <TextBlock x:Name="AppTitleText"
-                       FontSize="20"
-                       FontWeight="SemiBold" />
-            <TextBlock x:Name="VersionText"
-                       Opacity="0.8" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <Image Source="/Assets/cozmoaprs-logo.png"
+                       Width="72"
+                       Height="72"
+                       Stretch="Uniform"
+                       VerticalAlignment="Center" />
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <TextBlock x:Name="AppTitleText"
+                               FontSize="20"
+                               FontWeight="SemiBold" />
+                    <TextBlock x:Name="VersionText"
+                               Opacity="0.8" />
+                </StackPanel>
+            </StackPanel>
             <TextBlock Text="Lightweight configurable APRS client for satellite and terrestrial RF operations."
                        TextWrapping="Wrap"
                        Opacity="0.9" />
