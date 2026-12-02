@@ -210,8 +210,13 @@ public partial class MainViewModel : ViewModelBase
 
         RebuildTree();
         RefreshConnectionStatus();
+        // After seed/reload: beep only for live Direct Inbox arrivals (not demo/disk rebuild).
+        _inboundBeepEnabled = true;
         _ = _services.StartAsync();
     }
+
+    /// <summary>When false, suppress Direct Inbox beep (startup seed / before UI ready).</summary>
+    private bool _inboundBeepEnabled;
 
     public AppServices Services => _services;
 
@@ -981,6 +986,8 @@ public partial class MainViewModel : ViewModelBase
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
             MarkUnread(stableKey);
+            if (_inboundBeepEnabled)
+                DirectInboxBeep.Play();
         }
         else
         {
