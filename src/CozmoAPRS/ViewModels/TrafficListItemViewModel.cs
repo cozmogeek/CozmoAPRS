@@ -15,6 +15,9 @@ public sealed class TrafficListItemViewModel
     public string Igated { get; init; } = string.Empty;
     public required object Payload { get; init; }
 
+    /// <summary>True for Outbox/Sent rows — enables Re-send context menu.</summary>
+    public bool IsOutgoingMessage => Payload is AprsMessage { IsOutgoing: true };
+
     public static TrafficListItemViewModel FromMessage(AprsMessage message) => new()
     {
         TimestampUtc = message.TimestampUtc,

@@ -360,6 +360,28 @@ public partial class MainWindow : Window
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
     }
 
+    private void OnTrafficListContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        // Only Outbox/Sent rows get a menu (Re-send); hide empty menus for RX/beacons.
+        var item = (sender as ContextMenu)?.DataContext as TrafficListItemViewModel
+                   ?? ((sender as ContextMenu)?.PlacementTarget as Control)?.DataContext as TrafficListItemViewModel;
+        if (item is null || !item.IsOutgoingMessage)
+            e.Cancel = true;
+    }
+
+    private async void OnResendOutboxClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var item = (sender as MenuItem)?.DataContext as TrafficListItemViewModel
+                   ?? vm.SelectedTrafficItem;
+        if (!vm.CanResendOutboxMessage(item))
+            return;
+
+        await vm.ResendOutboxMessageAsync(this, item);
+    }
+
     private async void OnHistoryLineDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (sender is not TextBlock tb)

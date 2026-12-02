@@ -46,7 +46,11 @@ public partial class SendMessageViewModel : ViewModelBase
             ? $"Sent with ID {MessageId} (for ACK)"
             : $"Outgoing ID {MessageId} (for ACK)";
 
-    public SendMessageViewModel(SettingsService settings, MessageService messages, string? prefillTo = null)
+    public SendMessageViewModel(
+        SettingsService settings,
+        MessageService messages,
+        string? prefillTo = null,
+        string? prefillBody = null)
     {
         _settings = settings;
         _messages = messages;
@@ -55,6 +59,8 @@ public partial class SendMessageViewModel : ViewModelBase
             RecentCallsigns.Add(c);
         if (!string.IsNullOrWhiteSpace(prefillTo))
             ToCallsign = prefillTo.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(prefillBody))
+            Body = AprsCodec.SanitizeMessageText(prefillBody);
     }
 
     partial void OnBodyChanged(string value)

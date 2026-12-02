@@ -271,6 +271,14 @@
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TrafficListItemViewModel">
                                             <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0">
+                                                <Grid.ContextMenu>
+                                                    <ContextMenu Opening="OnTrafficListContextMenuOpening">
+                                                        <MenuItem Header="Re-send"
+                                                                  IsVisible="{Binding IsOutgoingMessage}"
+                                                                  Click="OnResendOutboxClick"
+                                                                  ToolTip.Tip="Open Send Message with the same To and text" />
+                                                    </ContextMenu>
+                                                </Grid.ContextMenu>
                                                 <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
                                                            FontFamily="Consolas, Courier New, monospace" FontSize="11"
                                                            VerticalAlignment="Center" />

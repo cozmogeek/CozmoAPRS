@@ -874,14 +874,30 @@ public partial class MainViewModel : ViewModelBase
             win.Show();
     }
 
-    private async Task ShowSendMessageAsync(Window? owner, string? prefillTo)
+    private async Task ShowSendMessageAsync(Window? owner, string? prefillTo, string? prefillBody = null)
     {
-        var vm = new SendMessageViewModel(_services.Settings, _services.Messages, prefillTo);
+        var vm = new SendMessageViewModel(_services.Settings, _services.Messages, prefillTo, prefillBody);
         var win = new SendMessageWindow { DataContext = vm };
         if (owner is not null)
             await win.ShowDialog(owner);
         else
             win.Show();
+    }
+
+    /// <summary>
+    /// Outbox Re-send: open Send Message with the same To + body (new msg id on send).
+    /// No one-click TX retry path exists yet — prefer the compose form.
+    /// </summary>
+    public bool CanResendOutboxMessage(TrafficListItemViewModel? item) =>
+        item?.Payload is AprsMessage { IsOutgoing: true };
+
+    public async Task ResendOutboxMessageAsync(Window? owner, TrafficListItemViewModel? item)
+    {
+        if (item?.Payload is not AprsMessage { IsOutgoing: true } msg)
+            return;
+
+        SelectedTrafficItem = item;
+        await ShowSendMessageAsync(owner, msg.ToCallsign, msg.Body);
     }
 
     private void RefreshConnectionStatus()
