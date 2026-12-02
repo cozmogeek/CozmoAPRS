@@ -544,15 +544,7 @@ public partial class MainViewModel : ViewModelBase
             SetStructuredDetail(
                 AprsPacketDetail.BuildMessageFields(msg),
                 AprsPacketDetail.BuildMessageRaw(msg));
-            var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-            if (!string.IsNullOrEmpty(myCall) &&
-                string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-                !msg.IsOutgoing)
-            {
-                CanReply = true;
-                ReplyCallsign = msg.FromCallsign;
-            }
-
+            UpdateReplyTargetForMessage(msg);
             return;
         }
 
@@ -573,7 +565,45 @@ public partial class MainViewModel : ViewModelBase
         {
             DetailTitle = SelectedNode.Title;
             DetailBody = SelectedNode.Detail ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(SelectedNode.Callsign))
+            {
+                CanReply = true;
+                ReplyCallsign = SelectedNode.NodeKind == "thread"
+                    ? ThreadKeyFromStable(SelectedNode.StableKey)
+                        .Split('&', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                        .FirstOrDefault() ?? SelectedNode.Callsign
+                    : SelectedNode.Callsign;
+            }
         }
+    }
+
+    /// <summary>
+    /// Direct Inbox (and other inbound-to-me) → Reply prefills To with the sender.
+    /// Outbox → prefills the original To. Overheard → prefills From of the selected row.
+    /// </summary>
+    private void UpdateReplyTargetForMessage(AprsMessage msg)
+    {
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        var toMe = !string.IsNullOrEmpty(myCall) &&
+                   string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase);
+        var onDirect = SelectedNode?.NodeKind == "direct";
+
+        if (!msg.IsOutgoing && (toMe || onDirect))
+        {
+            CanReply = true;
+            ReplyCallsign = msg.FromCallsign;
+            return;
+        }
+
+        if (msg.IsOutgoing)
+        {
+            CanReply = true;
+            ReplyCallsign = msg.ToCallsign;
+            return;
+        }
+
+        CanReply = true;
+        ReplyCallsign = msg.FromCallsign;
     }
 
     private void RefreshTrafficListIfSelected()
@@ -736,7 +766,9 @@ public partial class MainViewModel : ViewModelBase
         await ShowSendMessageAsync(owner, prefillTo: null);
     }
 
-    [RelayCommand]
+    partial void OnCanReplyChanged(bool value) => ReplyCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand(CanExecute = nameof(CanReply))]
     private async Task ReplyAsync(Window? owner)
     {
         await ShowSendMessageAsync(owner, ReplyCallsign);

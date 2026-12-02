@@ -112,7 +112,8 @@
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"
-                        CommandParameter="{Binding #RootWindow}" />
+                        CommandParameter="{Binding #RootWindow}"
+                        ToolTip.Tip="Open Send Message with To prefilled from the sender" />
                 <Separator />
                 <Button Content="Cleanup…"
                         Command="{Binding OpenCleanupCommand}"
@@ -317,6 +318,17 @@
                                    FontSize="12"
                                    TextWrapping="Wrap"
                                    IsVisible="{Binding HasNoTrafficList}" />
+                        <StackPanel DockPanel.Dock="Top"
+                                    Orientation="Horizontal"
+                                    Spacing="8"
+                                    Margin="0,0,0,8"
+                                    IsVisible="{Binding HasStructuredDetail}">
+                            <Button Content="Reply"
+                                    IsEnabled="{Binding CanReply}"
+                                    Command="{Binding ReplyCommand}"
+                                    CommandParameter="{Binding #RootWindow}"
+                                    ToolTip.Tip="Open Send Message with To prefilled from the sender" />
+                        </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10">
