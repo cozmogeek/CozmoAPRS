@@ -23,7 +23,11 @@ public static class DirectInboxBeep
             return;
 
         // PlaySync on a worker so we can dispose streams; UI stays responsive.
-        _ = Task.Run(() => PlayWindows(bytes));
+        _ = Task.Run(() =>
+        {
+            if (OperatingSystem.IsWindows())
+                PlayWindows(bytes);
+        });
     }
 
     [SupportedOSPlatform("windows")]
