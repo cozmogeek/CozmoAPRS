@@ -1,4 +1,5 @@
 using System.Media;
+using System.Runtime.Versioning;
 using Avalonia.Platform;
 
 namespace CozmoAPRS.Services;
@@ -14,24 +15,30 @@ public static class DirectInboxBeep
 
     public static void Play()
     {
+        if (!OperatingSystem.IsWindows())
+            return;
+
         var bytes = EnsureWavBytes();
         if (bytes is null || bytes.Length == 0)
             return;
 
         // PlaySync on a worker so we can dispose streams; UI stays responsive.
-        _ = Task.Run(() =>
+        _ = Task.Run(() => PlayWindows(bytes));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void PlayWindows(byte[] bytes)
+    {
+        try
         {
-            try
-            {
-                using var ms = new MemoryStream(bytes, writable: false);
-                using var player = new SoundPlayer(ms);
-                player.PlaySync();
-            }
-            catch
-            {
-                // Audio is best-effort — never break message ingest.
-            }
-        });
+            using var ms = new MemoryStream(bytes, writable: false);
+            using var player = new SoundPlayer(ms);
+            player.PlaySync();
+        }
+        catch
+        {
+            // Audio is best-effort — never break message ingest.
+        }
     }
 
     private static byte[]? EnsureWavBytes()
