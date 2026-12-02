@@ -905,6 +905,21 @@ public partial class MainViewModel : ViewModelBase
         await ShowSendMessageAsync(owner, msg.ToCallsign, msg.Body);
     }
 
+    /// <summary>Tree Outbox callsign → Re-send latest outgoing message to that callsign.</summary>
+    public async Task ResendLatestOutboxForCallsignAsync(Window? owner, string? toCallsign)
+    {
+        if (string.IsNullOrWhiteSpace(toCallsign))
+            return;
+
+        var latest = OutboxMessages(toCallsign)
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
+        if (latest is null)
+            return;
+
+        await ShowSendMessageAsync(owner, latest.ToCallsign, latest.Body);
+    }
+
     private void RefreshConnectionStatus()
     {
         // Prefer immediate update when already on the UI thread (e.g. stoplight click).

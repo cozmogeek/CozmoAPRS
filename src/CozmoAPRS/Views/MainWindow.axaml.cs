@@ -360,12 +360,72 @@ public partial class MainWindow : Window
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
     }
 
+    private static TrafficListItemViewModel? ResolveTrafficListItemFromVisual(object? source)
+    {
+        for (Visual? v = source as Visual; v is not null; v = v.GetVisualParent())
+        {
+            if (v is Control { DataContext: TrafficListItemViewModel row })
+                return row;
+        }
+
+        return null;
+    }
+
+    private static TrafficListItemViewModel? ResolveTrafficListItem(object? sender)
+    {
+        if (sender is ContextMenu cm)
+        {
+            if (cm.DataContext is TrafficListItemViewModel fromMenu)
+                return fromMenu;
+            if (cm.PlacementTarget is not null)
+                return ResolveTrafficListItemFromVisual(cm.PlacementTarget);
+        }
+
+        if (sender is MenuItem mi)
+        {
+            if (mi.DataContext is TrafficListItemViewModel fromItem)
+                return fromItem;
+            var menu = mi.Parent as ContextMenu ?? mi.FindAncestorOfType<ContextMenu>();
+            return ResolveTrafficListItem(menu);
+        }
+
+        return ResolveTrafficListItemFromVisual(sender);
+    }
+
+    private void OnTrafficListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        // Guarantee Outbox Re-send even when child TextBlocks don't surface Border.ContextMenu.
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed)
+            return;
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var item = ResolveTrafficListItemFromVisual(e.Source);
+        if (item is null || !item.IsOutgoingMessage)
+            return;
+
+        vm.SelectedTrafficItem = item;
+        var menu = new ContextMenu();
+        var resend = new MenuItem { Header = "Re-send" };
+        resend.Click += OnResendOutboxClick;
+        menu.Items.Add(resend);
+        menu.DataContext = item;
+        if (e.Source is Control anchor)
+        {
+            menu.Open(anchor);
+            e.Handled = true;
+        }
+    }
+
     private void OnTrafficListContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        // Only Outbox/Sent rows get a menu (Re-send); hide empty menus for RX/beacons.
-        var item = (sender as ContextMenu)?.DataContext as TrafficListItemViewModel
-                   ?? ((sender as ContextMenu)?.PlacementTarget as Control)?.DataContext as TrafficListItemViewModel;
-        if (item is null || !item.IsOutgoingMessage)
+        // Only Outbox/Sent (TX) rows — not Direct Inbox RX, overheard, or beacons.
+        var item = ResolveTrafficListItem(sender);
+        if (DataContext is MainViewModel vm && item is not null)
+            vm.SelectedTrafficItem = item;
+
+        // If we cannot resolve yet, allow the menu (click handler still gates).
+        if (item is not null && !item.IsOutgoingMessage)
             e.Cancel = true;
     }
 
@@ -374,12 +434,35 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm)
             return;
 
-        var item = (sender as MenuItem)?.DataContext as TrafficListItemViewModel
-                   ?? vm.SelectedTrafficItem;
+        var item = ResolveTrafficListItem(sender) ?? vm.SelectedTrafficItem;
         if (!vm.CanResendOutboxMessage(item))
             return;
 
         await vm.ResendOutboxMessageAsync(this, item);
+    }
+
+    private void OnTreeContextMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        var node = (sender as ContextMenu)?.DataContext as TreeNodeViewModel
+                   ?? ((sender as ContextMenu)?.PlacementTarget as Control)?.DataContext as TreeNodeViewModel;
+        if (node is null)
+            return;
+
+        if (DataContext is MainViewModel vm)
+            vm.SelectedNode = node;
+    }
+
+    private async void OnTreeResendOutboxClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var node = (sender as MenuItem)?.DataContext as TreeNodeViewModel
+                   ?? vm.SelectedNode;
+        if (node is not { CanResendLast: true })
+            return;
+
+        await vm.ResendLatestOutboxForCallsignAsync(this, node.Callsign);
     }
 
     private async void OnHistoryLineDoubleTapped(object? sender, TappedEventArgs e)

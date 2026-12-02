@@ -48,6 +48,27 @@ public class OutboxResendTests
     }
 
     [Fact]
+    public void TreeOutboxNode_CanResendLast_True_DirectInboxFalse()
+    {
+        var outbox = new TreeNodeViewModel
+        {
+            Title = "W1AW",
+            NodeKind = "outbox-call",
+            Callsign = "W1AW",
+            StableKey = "outbox-call|W1AW"
+        };
+        var direct = new TreeNodeViewModel
+        {
+            Title = "W1AW",
+            NodeKind = "direct",
+            Callsign = "W1AW",
+            StableKey = "direct|W1AW"
+        };
+        Assert.True(outbox.CanResendLast);
+        Assert.False(direct.CanResendLast);
+    }
+
+    [Fact]
     public void MainViewModel_CanResend_OnlyOutgoingTrafficRow()
     {
         var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-outbox-resend-" + Guid.NewGuid() + ".json");
@@ -87,12 +108,15 @@ public class OutboxResendTests
 
             var outbox = vm.RootNodes.First(n => n.Title == "Outbox");
             var outboxW1aw = outbox.Children.Single(c => c.Callsign == "W1AW");
+            Assert.True(outboxW1aw.CanResendLast);
             vm.SelectedNode = outboxW1aw;
             var txRow = vm.TrafficListItems.Single();
             Assert.True(vm.CanResendOutboxMessage(txRow));
 
             var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
-            vm.SelectedNode = direct.Children.Single(c => c.Callsign == "W1AW");
+            var directW1aw = direct.Children.Single(c => c.Callsign == "W1AW");
+            Assert.False(directW1aw.CanResendLast);
+            vm.SelectedNode = directW1aw;
             var rxRow = vm.TrafficListItems.Single();
             Assert.False(vm.CanResendOutboxMessage(rxRow));
         }
