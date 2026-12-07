@@ -148,9 +148,10 @@
                                   IsChecked="{Binding OnlyShowDirectPackets}"
                                   ToolTip.Tip="Hide digipeated-only traffic; keep packets heard direct (empty digi path) and your local TX" />
                     </StackPanel>
-                    <TreeView ItemsSource="{Binding RootNodes}"
+                    <TreeView Classes="callsign-tree"
+                              ItemsSource="{Binding RootNodes}"
                               SelectedItem="{Binding SelectedNode}"
-                              Margin="4"
+                              Margin="4,2"
                               DoubleTapped="OnTreeDoubleTapped"
                               KeyDown="OnTreeKeyDown">
                         <TreeView.Styles>
@@ -165,7 +166,7 @@
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource="{Binding Children}"
                                               DataType="vm:TreeNodeViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="4" Background="Transparent">
+                                <StackPanel Orientation="Horizontal" Spacing="2" Background="Transparent">
                                     <StackPanel.ContextMenu>
                                         <ContextMenu Opening="OnTreeContextMenuOpening">
                                             <MenuItem Header="Re-send last message"
@@ -178,19 +179,21 @@
                                         </ContextMenu>
                                     </StackPanel.ContextMenu>
                                     <TextBlock Text="•"
-                                               Width="10"
+                                               Width="8"
+                                               FontSize="12"
                                                FontWeight="Bold"
                                                Foreground="{Binding TitleForeground}"
                                                VerticalAlignment="Center"
                                                IsVisible="{Binding HasUnread}"
                                                ToolTip.Tip="Unread message or beacon — select this entry to clear" />
                                     <TextBlock Text="{Binding Title}"
+                                               FontSize="12"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"
                                                VerticalAlignment="Center" />
                                     <Image Source="{Binding SymbolImage}"
-                                           Width="14"
-                                           Height="14"
+                                           Width="12"
+                                           Height="12"
                                            VerticalAlignment="Center"
                                            IsVisible="{Binding HasSymbol}" />
                                 </StackPanel>
