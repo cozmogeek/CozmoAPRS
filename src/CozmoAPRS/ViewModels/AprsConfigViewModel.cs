@@ -248,7 +248,10 @@ public partial class AprsConfigViewModel : ViewModelBase
             SavedPaths.Add(path);
 
         var aprs = _settings.Current.Aprs;
+        var previousCallsign = aprs.Callsign;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
+        // Keep APRS-IS login at base-10 when empty or still on the previous auto default.
+        _settings.Current.AprsIs.SyncLoginCallsignWithRfCallsign(previousCallsign, aprs.Callsign);
         aprs.Gridsquare = AprsSettings.NormalizeGridsquare(Gridsquare);
         aprs.CqMessage = AprsSettings.NormalizeCqMessage(CqMessage);
         aprs.SymbolTable = table.ToString();

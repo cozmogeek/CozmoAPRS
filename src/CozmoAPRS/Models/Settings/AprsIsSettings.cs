@@ -13,23 +13,103 @@ public sealed class AprsIsSettings
     public bool EnableRfToIgate { get; set; } = false;
 
     /// <summary>
-    /// Optional APRS-IS login / qAR callsign-SSID. When blank, uses the RF callsign
-    /// from APRS Config. Use a different SSID than RF TX (e.g. KM7DOS-10 while RF is
-    /// KM7DOS) so servers keep digipeat path + qAR on own-station RF echoes — aprsc
-    /// forces TCPIP*,qAC whenever FROMCALL equals the verified login.
+    /// APRS-IS login / qAR callsign-SSID. Defaults to RF base callsign + <c>-10</c>
+    /// (e.g. KM7DOS → KM7DOS-10). Choose a different SSID than RF TX if you want to
+    /// iGate your own heard/repeated messages from RF.
     /// </summary>
     public string LoginCallsign { get; set; } = string.Empty;
 
+    /// <summary>Default iGate login SSID appended to the RF base callsign.</summary>
+    public const int DefaultLoginSsid = 10;
+
     /// <summary>
     /// Callsign used for APRS-IS <c>user</c> login and <c>,qAR,IGATECALL</c>.
-    /// Prefers <see cref="LoginCallsign"/> when set; otherwise <paramref name="rfCallsign"/>.
+    /// Prefers <see cref="LoginCallsign"/> when set; otherwise builds RF base + <c>-10</c>,
+    /// then falls back to <paramref name="rfCallsign"/>.
     /// </summary>
     public string ResolveLoginCallsign(string? rfCallsign)
     {
         var login = LoginCallsign?.Trim() ?? string.Empty;
         if (login.Length > 0)
             return login.ToUpperInvariant();
+
+        var auto = BuildDefaultLoginCallsign(rfCallsign);
+        if (auto.Length > 0)
+            return auto;
+
         return (rfCallsign ?? string.Empty).Trim().ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// Base callsign without SSID (e.g. <c>KM7DOS-7</c> → <c>KM7DOS</c>).
+    /// </summary>
+    public static string BaseCallsign(string? callsign)
+    {
+        var trimmed = (callsign ?? string.Empty).Trim().ToUpperInvariant();
+        if (trimmed.Length == 0)
+            return string.Empty;
+        var dash = trimmed.IndexOf('-');
+        return dash > 0 ? trimmed[..dash] : trimmed;
+    }
+
+    /// <summary>
+    /// Auto default for the IS login field: usable RF base + <c>-10</c> (e.g. <c>KM7DOS-10</c>).
+    /// Empty when RF callsign is blank/N0CALL.
+    /// </summary>
+    public static string BuildDefaultLoginCallsign(string? rfCallsign)
+    {
+        var baseCall = BaseCallsign(rfCallsign);
+        if (!AprsSettings.IsUsableStationCallsign(baseCall))
+            return string.Empty;
+        return $"{baseCall}-{DefaultLoginSsid}";
+    }
+
+    /// <summary>
+    /// True when <paramref name="loginCallsign"/> equals the auto default for
+    /// <paramref name="rfCallsign"/> (case-insensitive).
+    /// </summary>
+    public static bool IsAutoDefaultLoginCallsign(string? loginCallsign, string? rfCallsign)
+    {
+        var auto = BuildDefaultLoginCallsign(rfCallsign);
+        if (auto.Length == 0)
+            return false;
+        return string.Equals(
+            (loginCallsign ?? string.Empty).Trim(),
+            auto,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Fill empty login with RF base-10, or retarget base-10 when RF callsign changed and
+    /// login still matches the previous auto default. Never overwrites a custom override.
+    /// Returns true when <see cref="LoginCallsign"/> changed.
+    /// </summary>
+    public bool SyncLoginCallsignWithRfCallsign(string? previousRfCallsign, string? newRfCallsign)
+    {
+        var nextAuto = BuildDefaultLoginCallsign(newRfCallsign);
+        var current = LoginCallsign?.Trim() ?? string.Empty;
+
+        if (current.Length == 0)
+        {
+            if (nextAuto.Length == 0)
+                return false;
+            LoginCallsign = nextAuto;
+            return true;
+        }
+
+        if (nextAuto.Length == 0)
+            return false;
+
+        if (IsAutoDefaultLoginCallsign(current, previousRfCallsign) ||
+            IsAutoDefaultLoginCallsign(current, newRfCallsign))
+        {
+            if (string.Equals(current, nextAuto, StringComparison.OrdinalIgnoreCase))
+                return false;
+            LoginCallsign = nextAuto;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Which RF-heard packets are eligible for RF→iGate (when EnableRfToIgate is on).</summary>

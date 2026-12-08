@@ -95,11 +95,11 @@ public class AprsIsCallsignGuardTests
     }
 
     [Fact]
-    public void ResolveLoginCallsign_FallsBackToRfCallsign()
+    public void ResolveLoginCallsign_FallsBackToRfBasePlusTen()
     {
         var cfg = new AprsIsSettings { LoginCallsign = "" };
-        Assert.Equal("KM7DOS", cfg.ResolveLoginCallsign("KM7DOS"));
-        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("km7dos-10"));
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("KM7DOS"));
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("km7dos-7"));
     }
 
     [Fact]

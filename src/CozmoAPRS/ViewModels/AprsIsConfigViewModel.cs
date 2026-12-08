@@ -130,7 +130,18 @@ public partial class AprsIsConfigViewModel : ViewModelBase
         AllowedIgateDigipeaters = string.IsNullOrWhiteSpace(cfg.AllowedIgateDigipeaters)
             ? IgateSubmitPolicy.DefaultAllowedDigipeaters
             : cfg.AllowedIgateDigipeaters;
-        LoginCallsign = cfg.LoginCallsign ?? string.Empty;
+        // Empty / first-time → show RF base-10 (e.g. KM7DOS-10); custom values stay.
+        var storedLogin = cfg.LoginCallsign ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(storedLogin))
+        {
+            var auto = AprsIsSettings.BuildDefaultLoginCallsign(_settings.Current.Aprs.Callsign);
+            LoginCallsign = auto;
+        }
+        else
+        {
+            LoginCallsign = storedLogin;
+        }
+
         Passcode = cfg.Passcode;
         SelectedServer = cfg.SelectedServer;
         ServerPort = cfg.ServerPort;
