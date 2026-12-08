@@ -57,6 +57,46 @@ public static partial class AprsCodec
     }
 
     /// <summary>
+    /// APRS message acknowledgement text for <paramref name="messageId"/>
+    /// (e.g. <c>ack01</c>). Empty when the id is unusable.
+    /// </summary>
+    public static string BuildMessageAckBody(string? messageId)
+    {
+        var id = NormalizeMessageId(messageId);
+        return id.Length == 0 ? string.Empty : "ack" + id;
+    }
+
+    /// <summary>
+    /// True when <paramref name="body"/> is an APRS <c>ack</c>/<c>rej</c> payload
+    /// (<c>ackNNNN</c> / <c>rejNNNN</c>, 1–5 alphanumeric id). Never auto-ACK these.
+    /// </summary>
+    public static bool IsAckOrRejectBody(string? body)
+    {
+        var text = (body ?? string.Empty).Trim();
+        if (text.Length < 4)
+            return false;
+
+        ReadOnlySpan<char> rest;
+        if (text.StartsWith("ack", StringComparison.OrdinalIgnoreCase))
+            rest = text.AsSpan(3);
+        else if (text.StartsWith("rej", StringComparison.OrdinalIgnoreCase))
+            rest = text.AsSpan(3);
+        else
+            return false;
+
+        if (rest.Length is < 1 or > MessageIdMaxLength)
+            return false;
+
+        foreach (var c in rest)
+        {
+            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Build a position beacon Information Field with trailing comment (APRS 1.0.1).
     /// Supports:
     /// - uncompressed lat/long → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>

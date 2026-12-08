@@ -31,6 +31,8 @@ public sealed class MessageService
     private readonly IAprsIsService _aprsIs;
     private readonly MessageStoreService _store;
     private readonly object _persistGate = new();
+    private readonly object _ackedInboundGate = new();
+    private readonly HashSet<string> _ackedInboundKeys = new(StringComparer.Ordinal);
     private int _nextMsgId = 1;
     private bool _loading;
     private bool _dirty;
@@ -269,6 +271,104 @@ public sealed class MessageService
         return SendMessageAsync("CQ", body, cancellationToken);
     }
 
+    /// <summary>
+    /// True when <paramref name="message"/> is a Direct Inbox RF message addressed to us
+    /// with a message id, and is not itself an <c>ack</c>/<c>rej</c>. Does not check the
+    /// enable setting or TNC connection.
+    /// </summary>
+    public bool IsEligibleForAutoAck(AprsMessage message)
+    {
+        if (message.IsOutgoing)
+            return false;
+        if (string.IsNullOrWhiteSpace(message.MessageId))
+            return false;
+        if (AprsCodec.IsAckOrRejectBody(message.Body))
+            return false;
+
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(myCall) || !_settings.Current.Aprs.CanTransmit)
+            return false;
+        if (!CallsignsMatch(message.ToCallsign, myCall))
+            return false;
+        if (CallsignsMatch(message.FromCallsign, myCall))
+            return false;
+
+        return AprsCodec.NormalizeMessageId(message.MessageId).Length > 0;
+    }
+
+    /// <summary>
+    /// Send one APRS <c>ackNNNN</c> to the sender when Message Acknowledgements are enabled,
+    /// the message is Direct Inbox eligible, TNC is connected, and this from+id was not
+    /// already acked. Never acks received <c>ack</c>/<c>rej</c> packets. Returns true when
+    /// a frame was transmitted.
+    /// </summary>
+    public async Task<bool> TrySendMessageAckAsync(
+        AprsMessage inbound,
+        CancellationToken cancellationToken = default)
+    {
+        if (_loading)
+            return false;
+        if (!_settings.Current.Aprs.SendMessageAcknowledgements)
+            return false;
+        if (!IsEligibleForAutoAck(inbound))
+            return false;
+        if (_tnc.State != ConnectionState.Connected)
+            return false;
+
+        var id = AprsCodec.NormalizeMessageId(inbound.MessageId);
+        var fromPeer = inbound.FromCallsign.Trim().ToUpperInvariant();
+        var key = $"{fromPeer}|{id}";
+        lock (_ackedInboundGate)
+        {
+            if (!_ackedInboundKeys.Add(key))
+                return false;
+        }
+
+        try
+        {
+            var from = RequireCallsign();
+            var body = AprsCodec.BuildMessageAckBody(id);
+            var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
+            var destination = AprsIdentity.TxDestinationTocall;
+            // ACK has no trailing {msgid} of its own — body is ackNNNN.
+            var infoBytes = AprsCodec.BuildMessageInfo(fromPeer, body, messageId: null);
+            var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
+            var rawPacket = string.IsNullOrWhiteSpace(digiPath)
+                ? $"{from}>{destination}:{infoText}"
+                : $"{from}>{destination},{digiPath}:{infoText}";
+            var ack = new AprsMessage
+            {
+                FromCallsign = from,
+                ToCallsign = fromPeer,
+                Body = body,
+                IsOutgoing = true,
+                MessageId = null,
+                DigipeaterPath = digiPath,
+                Destination = destination,
+                RawPacket = rawPacket,
+                TimestampUtc = UtcTimestamp.Now
+            };
+
+            var ax25 = BuildMessageFrame(ack);
+            await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
+
+            RunOnUi(() =>
+            {
+                AddMessage(ack);
+                AppendHistory(ack);
+                NotifyChanged();
+                ItemAdded?.Invoke(this, ack);
+            });
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppendAprsIsHistory($"Message ACK to {fromPeer} failed: {ex.Message}", HistoryLineKind.AprsIsError);
+            return false;
+        }
+    }
+
     public async Task SendBeaconAsync(string? comment = null, CancellationToken cancellationToken = default)
     {
         var from = RequireCallsign();
@@ -342,6 +442,10 @@ public sealed class MessageService
             NotifyChanged();
             ItemAdded?.Invoke(this, message);
             RaiseRfPacketHeard();
+
+            // Live RF only: one APRS ack for Direct Inbox messages that carry a msgid.
+            if (!_loading)
+                _ = TrySendMessageAckAsync(message);
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
@@ -875,6 +979,25 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(from) || !_settings.Current.Aprs.CanTransmit)
             throw new InvalidOperationException("Callsign is required to transmit.");
         return from;
+    }
+
+    /// <summary>
+    /// Prefer the Avalonia UI thread; fall back to inline when no dispatcher is available (unit tests).
+    /// </summary>
+    private static void RunOnUi(Action action)
+    {
+        try
+        {
+            var ui = Avalonia.Threading.Dispatcher.UIThread;
+            if (ui.CheckAccess())
+                action();
+            else
+                ui.Post(action);
+        }
+        catch
+        {
+            action();
+        }
     }
 
     private byte[] BuildMessageFrame(AprsMessage message)
