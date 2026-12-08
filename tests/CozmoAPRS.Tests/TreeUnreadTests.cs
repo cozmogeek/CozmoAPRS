@@ -48,7 +48,7 @@ public class TreeUnreadTests
             messages.Messages.Add(msg);
             Upsert(vm, msg);
 
-            var node = vm.RootNodes.First(n => n.Title == "Direct Inbox")
+            var node = vm.RootNodes.First(n => n.Title == "Inbox")
                 .Children.Single(c => c.Callsign == "W1AW");
             Assert.True(node.HasUnread);
         }
@@ -79,7 +79,7 @@ public class TreeUnreadTests
             messages.Messages.Add(msg);
             Upsert(vm, msg);
 
-            var node = vm.RootNodes.First(n => n.Title == "Direct Inbox")
+            var node = vm.RootNodes.First(n => n.Title == "Inbox")
                 .Children.Single(c => c.Callsign == "W1AW");
             Assert.True(node.HasUnread);
 
@@ -121,7 +121,7 @@ public class TreeUnreadTests
                 }
             ]);
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             var w1aw = direct.Children.Single(c => c.Callsign == "W1AW");
             var k1abc = direct.Children.Single(c => c.Callsign == "K1ABC");
 
@@ -291,7 +291,7 @@ public class TreeUnreadTests
                 }
             ]);
 
-            var w1aw = vm.RootNodes.First(n => n.Title == "Direct Inbox")
+            var w1aw = vm.RootNodes.First(n => n.Title == "Inbox")
                 .Children.Single(c => c.Callsign == "W1AW");
             vm.SelectedNode = w1aw;
 
@@ -312,7 +312,7 @@ public class TreeUnreadTests
                 .GetMethod("RebuildTree", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .Invoke(vm, null);
 
-            var restored = vm.RootNodes.First(n => n.Title == "Direct Inbox")
+            var restored = vm.RootNodes.First(n => n.Title == "Inbox")
                 .Children.Single(c => c.Callsign == "W1AW");
             Assert.True(restored.HasUnread);
             Assert.Equal("direct|W1AW", vm.SelectedNode?.StableKey);

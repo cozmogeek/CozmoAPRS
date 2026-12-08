@@ -55,6 +55,10 @@ public partial class TreeNodeViewModel : ViewModelBase
     public string? Callsign { get; init; }
     public object? Payload { get; init; }
 
+    /// <summary>Outbox callsign folders expose Re-send on the tree context menu.</summary>
+    public bool CanResendLast =>
+        NodeKind == "outbox-call" && !string.IsNullOrWhiteSpace(Callsign);
+
     /// <summary>Stable identity for expand/selection restore across tree rebuilds.</summary>
     public string StableKey { get; init; } = string.Empty;
 

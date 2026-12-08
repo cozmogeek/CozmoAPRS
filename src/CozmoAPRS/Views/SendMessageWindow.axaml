@@ -5,9 +5,10 @@
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
-        Width="480" Height="360"
+        Width="520" Height="280"
         WindowStartupLocation="CenterOwner"
-        CanResize="False">
+        CanResize="False"
+        SizeToContent="Height">
 
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
@@ -15,25 +16,64 @@
                        Foreground="#F87171"
                        TextWrapping="Wrap"
                        IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Send" Width="90" Click="OnSendClick" />
-                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            VerticalAlignment="Center">
+                    <Button Content="{Binding GridSquareButtonLabel}"
+                            MinWidth="56"
+                            IsEnabled="{Binding CanInsertGridSquare}"
+                            Click="OnInsertGridClick"
+                            ToolTip.Tip="Insert your configured gridsquare at the caret" />
+                    <Button Content="599"
+                            MinWidth="48"
+                            Click="OnInsert599Click"
+                            ToolTip.Tip="Insert 599 at the caret" />
+                    <Button Content="QSL"
+                            MinWidth="48"
+                            Click="OnInsertQslClick"
+                            ToolTip.Tip="Insert QSL at the caret" />
+                    <Button Content="73"
+                            MinWidth="48"
+                            Click="OnInsert73Click"
+                            ToolTip.Tip="Insert 73 at the caret" />
+                </StackPanel>
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            HorizontalAlignment="Right">
+                    <Button x:Name="SendButton"
+                            Content="Send"
+                            Width="90"
+                            IsDefault="True"
+                            Click="OnSendClick" />
+                    <Button Content="Cancel" Width="90" IsCancel="True" Click="OnCancelClick" />
+                </StackPanel>
+            </Grid>
         </StackPanel>
 
         <StackPanel Spacing="10">
             <TextBlock Text="To" FontWeight="SemiBold" />
+            <!-- APRS message addressee is 9 chars (callsign + optional -SSID). -->
             <AutoCompleteBox ItemsSource="{Binding RecentCallsigns}"
                              Text="{Binding ToCallsign}"
                              FilterMode="ContainsOrdinal"
-                             PlaceholderText="Callsign" />
+                             MaxLength="{x:Static protocol:AprsCodec.MessageAddresseeWidth}"
+                             PlaceholderText="Callsign"
+                             ToolTip.Tip="APRS To addressee: up to 9 characters (callsign or callsign-SSID)." />
 
             <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,8,0,0" />
-            <TextBox Text="{Binding Body}"
-                     AcceptsReturn="True"
-                     Height="140"
-                     TextWrapping="Wrap"
-                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}" />
+            <!-- APRS body max ~67 chars — single-line field, not a tall multi-line editor. -->
+            <TextBox x:Name="BodyBox"
+                     Text="{Binding Body}"
+                     AcceptsReturn="False"
+                     MinHeight="32"
+                     MaxHeight="36"
+                     Height="32"
+                     TextWrapping="NoWrap"
+                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}"
+                     KeyDown="OnBodyKeyDown" />
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0"
                            Opacity="0.7"

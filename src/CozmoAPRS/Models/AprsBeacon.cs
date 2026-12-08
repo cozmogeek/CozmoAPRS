@@ -23,6 +23,16 @@ public sealed class AprsBeacon
 
     public string TimestampDisplay => UtcTimestamp.Format(TimestampUtc);
 
+    /// <summary>
+    /// True when free-text comment or location text contains <c>CQ</c> (listed under the CQ tree).
+    /// </summary>
+    public bool MentionsCq =>
+        TextContainsCq(Comment) || TextContainsCq(Location);
+
+    private static bool TextContainsCq(string? text) =>
+        !string.IsNullOrWhiteSpace(text) &&
+        text.Contains("CQ", StringComparison.OrdinalIgnoreCase);
+
     public string Summary
     {
         get

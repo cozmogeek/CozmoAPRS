@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 using CozmoAPRS.Views;
@@ -125,6 +126,7 @@ public partial class MainViewModel : ViewModelBase
 
     private readonly TreeNodeViewModel _directInbox;
     private readonly TreeNodeViewModel _messagesRoot;
+    private readonly TreeNodeViewModel _cqRoot;
     private readonly TreeNodeViewModel _beaconsRoot;
     private readonly TreeNodeViewModel _outboxRoot;
     private readonly DispatcherTimer _clockTimer;
@@ -146,12 +148,15 @@ public partial class MainViewModel : ViewModelBase
     {
         _services = services;
 
-        _directInbox = new TreeNodeViewModel { Title = "Direct Inbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Direct Inbox" };
+        _directInbox = new TreeNodeViewModel { Title = "Inbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Inbox" };
+        // Selectable leaf root: all To=CQ traffic lives here (not under a callsign "CQ" child).
+        _cqRoot = new TreeNodeViewModel { Title = "CQ", NodeKind = "cq", IsExpanded = false, StableKey = "cq", Callsign = "CQ" };
         _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true, StableKey = "group|Messages" };
         _beaconsRoot = new TreeNodeViewModel { Title = "Beacons", NodeKind = "group", IsExpanded = true, StableKey = "group|Beacons" };
         _outboxRoot = new TreeNodeViewModel { Title = "Outbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Outbox" };
 
         RootNodes.Add(_directInbox);
+        RootNodes.Add(_cqRoot);
         RootNodes.Add(_messagesRoot);
         RootNodes.Add(_beaconsRoot);
         RootNodes.Add(_outboxRoot);
@@ -210,8 +215,13 @@ public partial class MainViewModel : ViewModelBase
 
         RebuildTree();
         RefreshConnectionStatus();
+        // After seed/reload: beep only for live Direct Inbox arrivals (not demo/disk rebuild).
+        _inboundBeepEnabled = true;
         _ = _services.StartAsync();
     }
+
+    /// <summary>When false, suppress Direct Inbox beep (startup seed / before UI ready).</summary>
+    private bool _inboundBeepEnabled;
 
     public AppServices Services => _services;
 
@@ -268,6 +278,22 @@ public partial class MainViewModel : ViewModelBase
     public static bool PassesDirectPacketFilter(bool onlyShowDirect, bool isOutgoing, bool heardDirect) =>
         !onlyShowDirect || isOutgoing || heardDirect;
 
+    /// <summary>
+    /// Inbox conversation filter: same as direct-only, but always keep <c>ack</c>/<c>rej</c>
+    /// so a Sent ✓ is never orphaned without its matching ACK row (visibility of those rows
+    /// is controlled separately by <see cref="PassesAckVisibilityFilter"/>).
+    /// </summary>
+    public static bool PassesInboxConversationFilter(bool onlyShowDirect, AprsMessage m) =>
+        PassesDirectPacketFilter(onlyShowDirect, m.IsOutgoing, m.HeardDirect) ||
+        AprsCodec.IsAckOrRejectBody(m.Body);
+
+    /// <summary>
+    /// When <paramref name="showAckMessages"/> is false, hide <c>ack</c>/<c>rej</c> rows from
+    /// Inbox/Outbox grids. Store + Digipeated/Acknowledged checkmarks are unaffected.
+    /// </summary>
+    public static bool PassesAckVisibilityFilter(bool showAckMessages, AprsMessage m) =>
+        showAckMessages || !AprsCodec.IsAckOrRejectBody(m.Body);
+
     partial void OnSelectedNodeChanged(TreeNodeViewModel? value)
     {
         CanReply = false;
@@ -287,11 +313,17 @@ public partial class MainViewModel : ViewModelBase
                 ClearUnread(nextKey);
             }
 
-            if (value is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" })
+            if (value is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" or "cq" })
             {
                 DetailTitle = value.Title;
                 LoadTrafficListForNode(value);
-                if (value.NodeKind == "thread")
+                if (value.NodeKind == "cq")
+                {
+                    // CQ section is broadcast traffic — use Send CQ (F2), not Reply.
+                    CanReply = false;
+                    ReplyCallsign = null;
+                }
+                else if (value.NodeKind == "thread")
                 {
                     var threadKey = value.Callsign ?? ThreadKeyFromStable(value.StableKey);
                     var parts = threadKey.Split('&', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -384,17 +416,21 @@ public partial class MainViewModel : ViewModelBase
     {
         var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
         var onlyDirect = OnlyShowDirectPackets;
+        var showAcks = _services.Settings.Current.Aprs.ShowAckMessagesInTraffic;
         return node.NodeKind switch
         {
             "direct" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Messages
                     .Where(m => IsDirectConversationMessage(m, myCall, node.Callsign!))
-                    .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
+                    .Where(m => PassesInboxConversationFilter(onlyDirect, m))
+                    .Where(m => PassesAckVisibilityFilter(showAcks, m))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
             "thread" =>
                 _services.Messages.Messages
                     .Where(m => !m.IsOutgoing &&
+                                !IsCqMessage(m) &&
+                                !InvolvesOwnCallsign(m, myCall) &&
                                 string.Equals(
                                     AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                                     node.Callsign ?? ThreadKeyFromStable(node.StableKey),
@@ -405,9 +441,13 @@ public partial class MainViewModel : ViewModelBase
             "outbox-call" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Messages
                     .Where(m => m.IsOutgoing &&
+                                !IsCqMessage(m) &&
                                 string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase))
+                    .Where(m => PassesAckVisibilityFilter(showAcks, m))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
+            "cq" =>
+                CollectCqTrafficRows(onlyDirect),
             "beacon-call" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Beacons
                     .Where(b => string.Equals(b.Callsign, node.Callsign, StringComparison.OrdinalIgnoreCase))
@@ -418,27 +458,74 @@ public partial class MainViewModel : ViewModelBase
         };
     }
 
+    /// <summary>True when the APRS message is addressed to the CQ broadcast addressee.</summary>
+    public static bool IsCqMessage(AprsMessage m) =>
+        string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// Direct Inbox conversation = messages addressed to us from <paramref name="other"/> only.
-    /// Own TX belongs in Outbox; RF echoes of our own packets stay in overheard Messages.
+    /// True when a beacon's comment/body text contains <c>CQ</c> — also listed under the CQ tree
+    /// (in addition to Beacons).
+    /// </summary>
+    public static bool IsCqBeacon(AprsBeacon beacon) =>
+        beacon.MentionsCq ||
+        TextContainsCq(AprsPacketDetail.ExtractBeaconComment(beacon));
+
+    /// <summary>Case-insensitive substring match for <c>CQ</c> in free text.</summary>
+    public static bool TextContainsCq(string? text) =>
+        !string.IsNullOrWhiteSpace(text) &&
+        text.Contains("CQ", StringComparison.OrdinalIgnoreCase);
+
+    private List<TrafficListItemViewModel> CollectCqTrafficRows(bool onlyDirect)
+    {
+        var rows = new List<TrafficListItemViewModel>();
+        rows.AddRange(
+            CqMessages()
+                .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
+                .Select(TrafficListItemViewModel.FromMessage));
+        rows.AddRange(
+            CqBeacons()
+                .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
+                .Select(TrafficListItemViewModel.FromBeacon));
+        return rows;
+    }
+
+    /// <summary>
+    /// Inbox conversation under peer <paramref name="other"/>: direct-to-me from that peer,
+    /// plus our local replies (outgoing To=other). Digipeated echoes of our own TX are excluded.
     /// </summary>
     private static bool IsDirectConversationMessage(AprsMessage m, string myCall, string other)
     {
-        if (string.IsNullOrEmpty(myCall) || m.IsOutgoing)
+        if (string.IsNullOrEmpty(myCall) || string.IsNullOrEmpty(other) || IsCqMessage(m))
             return false;
-        // Never treat our own station as the Direct Inbox peer (digipeated echoes of own TX).
-        if (string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
-            return false;
-        return string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase);
+
+        // Inbound: peer → me (never treat our own station as the peer).
+        if (!m.IsOutgoing &&
+            string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Our reply to that peer (local TX only).
+        if (m.IsOutgoing &&
+            string.Equals(m.ToCallsign, other, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
     }
 
-    /// <summary>True when a message belongs under Direct Inbox (addressed to us, not our own TX/echo).</summary>
+    /// <summary>True when a message is inbound Direct-to-me (creates/keeps an Inbox peer folder).</summary>
     private static bool IsDirectInboxMessage(AprsMessage m, string myCall) =>
         !string.IsNullOrEmpty(myCall) &&
         !m.IsOutgoing &&
+        !IsCqMessage(m) &&
         !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
         string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when From or To is our configured callsign (Messages must not list these).</summary>
+    public static bool InvolvesOwnCallsign(AprsMessage m, string myCall) =>
+        !string.IsNullOrEmpty(myCall) &&
+        (string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase));
 
     private static string ThreadKeyFromStable(string stableKey) =>
         stableKey.StartsWith("thread|", StringComparison.Ordinal)
@@ -544,15 +631,7 @@ public partial class MainViewModel : ViewModelBase
             SetStructuredDetail(
                 AprsPacketDetail.BuildMessageFields(msg),
                 AprsPacketDetail.BuildMessageRaw(msg));
-            var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-            if (!string.IsNullOrEmpty(myCall) &&
-                string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-                !msg.IsOutgoing)
-            {
-                CanReply = true;
-                ReplyCallsign = msg.FromCallsign;
-            }
-
+            UpdateReplyTargetForMessage(msg);
             return;
         }
 
@@ -573,7 +652,45 @@ public partial class MainViewModel : ViewModelBase
         {
             DetailTitle = SelectedNode.Title;
             DetailBody = SelectedNode.Detail ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(SelectedNode.Callsign))
+            {
+                CanReply = true;
+                ReplyCallsign = SelectedNode.NodeKind == "thread"
+                    ? ThreadKeyFromStable(SelectedNode.StableKey)
+                        .Split('&', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                        .FirstOrDefault() ?? SelectedNode.Callsign
+                    : SelectedNode.Callsign;
+            }
         }
+    }
+
+    /// <summary>
+    /// Direct Inbox (and other inbound-to-me) → Reply prefills To with the sender.
+    /// Outbox → prefills the original To. Overheard → prefills From of the selected row.
+    /// </summary>
+    private void UpdateReplyTargetForMessage(AprsMessage msg)
+    {
+        var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        var toMe = !string.IsNullOrEmpty(myCall) &&
+                   string.Equals(msg.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase);
+        var onDirect = SelectedNode?.NodeKind == "direct";
+
+        if (!msg.IsOutgoing && (toMe || onDirect))
+        {
+            CanReply = true;
+            ReplyCallsign = msg.FromCallsign;
+            return;
+        }
+
+        if (msg.IsOutgoing)
+        {
+            CanReply = true;
+            ReplyCallsign = msg.ToCallsign;
+            return;
+        }
+
+        CanReply = true;
+        ReplyCallsign = msg.FromCallsign;
     }
 
     private void RefreshTrafficListIfSelected()
@@ -583,11 +700,10 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Disconnect always allowed; connect only with a usable callsign (not blank / N0CALL).
+    /// Always allow the APRS-IS stoplight: connect path validates callsign/passcode and
+    /// surfaces a clear Log + detail error when required fields are missing.
     /// </summary>
-    public bool CanToggleAprsIs =>
-        _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting ||
-        Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign);
+    public bool CanToggleAprsIs => true;
 
     [RelayCommand(CanExecute = nameof(CanToggleAprsIs))]
     private async Task ToggleAprsIsAsync()
@@ -601,9 +717,12 @@ public partial class MainViewModel : ViewModelBase
         {
             if (!_services.AprsIs.CanAttemptConnect(out var reason))
             {
+                var message = reason ??
+                    "APRS-IS: set a real callsign and passcode before connecting.";
+                _services.Messages.AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
                 ClearStructuredDetail();
                 DetailTitle = "APRS-IS";
-                DetailBody = reason ?? "Set a real callsign in APRS Config before connecting.";
+                DetailBody = message;
                 RefreshConnectionStatus();
                 return;
             }
@@ -645,6 +764,42 @@ public partial class MainViewModel : ViewModelBase
         {
             ClearStructuredDetail();
             DetailTitle = "Beacon failed";
+            DetailBody = ex.Message;
+        }
+    }
+
+    /// <summary>True when CQ (F2) can run: callsign + CQ message + valid gridsquare.</summary>
+    public bool CanSendCq => _services.Settings.Current.Aprs.CanSendCq;
+
+    /// <summary>Toolbar CQ tip: To=CQ as {message} @ {gridsquare}, with live example when set.</summary>
+    public string CqButtonToolTip
+    {
+        get
+        {
+            var aprs = _services.Settings.Current.Aprs;
+            return AprsSettings.BuildCqFormatToolTip(aprs.CqMessage, aprs.Gridsquare) + " (F2).";
+        }
+    }
+
+    private void RefreshCanSendCq()
+    {
+        OnPropertyChanged(nameof(CanSendCq));
+        OnPropertyChanged(nameof(CqButtonToolTip));
+        SendCqCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSendCq))]
+    private async Task SendCqAsync()
+    {
+        try
+        {
+            await _services.Messages.SendCqAsync();
+        }
+        catch (Exception ex)
+        {
+            _services.Messages.AppendAprsIsHistory("CQ: " + ex.Message, HistoryLineKind.AprsIsError);
+            ClearStructuredDetail();
+            DetailTitle = "CQ failed";
             DetailBody = ex.Message;
         }
     }
@@ -695,6 +850,9 @@ public partial class MainViewModel : ViewModelBase
             case "outbox-call" when !string.IsNullOrWhiteSpace(node.Callsign):
                 deleted = _services.Messages.DeleteOutboxForCallsign(node.Callsign!) > 0;
                 break;
+            case "cq":
+                deleted = _services.Messages.DeleteCqMessages() > 0;
+                break;
             case "beacon-call" when !string.IsNullOrWhiteSpace(node.Callsign):
                 deleted = _services.Messages.DeleteBeaconsForCallsign(node.Callsign!) > 0;
                 break;
@@ -721,7 +879,7 @@ public partial class MainViewModel : ViewModelBase
     }
 
     private static bool CanDeleteStationNode(TreeNodeViewModel? node) =>
-        node is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" };
+        node is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" or "cq" };
 
     [RelayCommand]
     private void JumpHistoryToBottom()
@@ -736,10 +894,34 @@ public partial class MainViewModel : ViewModelBase
         await ShowSendMessageAsync(owner, prefillTo: null);
     }
 
-    [RelayCommand]
+    partial void OnCanReplyChanged(bool value) => ReplyCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand(CanExecute = nameof(CanReply))]
     private async Task ReplyAsync(Window? owner)
     {
         await ShowSendMessageAsync(owner, ReplyCallsign);
+    }
+
+    /// <summary>
+    /// Callsign to prefill when double-clicking a traffic list row: message sender (From),
+    /// or the counterpart To for own TX; beacon callsign for beacons.
+    /// </summary>
+    public static string? ResolveReplyToForTrafficRow(TrafficListItemViewModel? item) =>
+        item?.Payload switch
+        {
+            AprsMessage { IsOutgoing: true } m => m.ToCallsign,
+            AprsMessage m => m.FromCallsign,
+            AprsBeacon b => b.Callsign,
+            _ => null
+        };
+
+    /// <summary>Open Send Message with To=sender for the given traffic list row.</summary>
+    public async Task ReplyToTrafficRowAsync(Window? owner, TrafficListItemViewModel? item)
+    {
+        var to = ResolveReplyToForTrafficRow(item);
+        if (string.IsNullOrWhiteSpace(to))
+            return;
+        await ShowSendMessageAsync(owner, to);
     }
 
     [RelayCommand]
@@ -773,6 +955,7 @@ public partial class MainViewModel : ViewModelBase
         // Callsign may have become usable (or placeholder) — refresh connect affordance.
         OnPropertyChanged(nameof(CanToggleAprsIs));
         ToggleAprsIsCommand.NotifyCanExecuteChanged();
+        RefreshCanSendCq();
 
         if (!Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign) &&
             _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting)
@@ -842,14 +1025,45 @@ public partial class MainViewModel : ViewModelBase
             win.Show();
     }
 
-    private async Task ShowSendMessageAsync(Window? owner, string? prefillTo)
+    private async Task ShowSendMessageAsync(Window? owner, string? prefillTo, string? prefillBody = null)
     {
-        var vm = new SendMessageViewModel(_services.Settings, _services.Messages, prefillTo);
+        var vm = new SendMessageViewModel(_services.Settings, _services.Messages, prefillTo, prefillBody);
         var win = new SendMessageWindow { DataContext = vm };
         if (owner is not null)
             await win.ShowDialog(owner);
         else
             win.Show();
+    }
+
+    /// <summary>
+    /// Outbox Re-send: open Send Message with the same To + body (new msg id on send).
+    /// No one-click TX retry path exists yet — prefer the compose form.
+    /// </summary>
+    public bool CanResendOutboxMessage(TrafficListItemViewModel? item) =>
+        item?.Payload is AprsMessage { IsOutgoing: true };
+
+    public async Task ResendOutboxMessageAsync(Window? owner, TrafficListItemViewModel? item)
+    {
+        if (item?.Payload is not AprsMessage { IsOutgoing: true } msg)
+            return;
+
+        SelectedTrafficItem = item;
+        await ShowSendMessageAsync(owner, msg.ToCallsign, msg.Body);
+    }
+
+    /// <summary>Tree Outbox callsign → Re-send latest outgoing message to that callsign.</summary>
+    public async Task ResendLatestOutboxForCallsignAsync(Window? owner, string? toCallsign)
+    {
+        if (string.IsNullOrWhiteSpace(toCallsign))
+            return;
+
+        var latest = OutboxMessages(toCallsign)
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
+        if (latest is null)
+            return;
+
+        await ShowSendMessageAsync(owner, latest.ToCallsign, latest.Body);
     }
 
     private void RefreshConnectionStatus()
@@ -907,9 +1121,22 @@ public partial class MainViewModel : ViewModelBase
         if (!PassesDirectPacketFilter(onlyDirect, message.IsOutgoing, message.HeardDirect))
             return;
 
-        if (message.IsOutgoing)
+        if (IsCqMessage(message))
         {
-            // Own Sent → Outbox only (never Direct Inbox). No unread bullet for local TX.
+            // All To=CQ traffic → dedicated CQ root (not Outbox/Messages callsign "CQ").
+            RefreshCqRoot();
+            if (!message.IsOutgoing &&
+                !string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+            {
+                MarkUnread(_cqRoot.StableKey);
+                // Same Assets/beep.wav as Inbox for live inbound To=CQ.
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
+        }
+        else if (message.IsOutgoing)
+        {
+            // Own Sent → Outbox. Replies to an Inbox peer also refresh that peer folder.
             var to = message.ToCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
                 _outboxRoot,
@@ -919,6 +1146,18 @@ public partial class MainViewModel : ViewModelBase
                 callsign: to,
                 messages: OutboxMessages(to),
                 symbolCallsign: to);
+
+            if (HasInboxPeer(myCall, to))
+            {
+                UpsertMessageFolderNode(
+                    _directInbox,
+                    nodeKind: "direct",
+                    displayKey: to,
+                    stableKey: $"direct|{to}",
+                    callsign: to,
+                    messages: DirectConversationMessages(myCall, to),
+                    symbolCallsign: to);
+            }
         }
         else if (IsDirectInboxMessage(message, myCall))
         {
@@ -932,11 +1171,18 @@ public partial class MainViewModel : ViewModelBase
                 callsign: other,
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
-            MarkUnread(stableKey);
+            // Hidden ACK rows still update Sent ✓ via MessageService; no unread/beep noise.
+            if (PassesAckVisibilityFilter(
+                    _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, message))
+            {
+                MarkUnread(stableKey);
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
         }
-        else
+        else if (!InvolvesOwnCallsign(message, myCall))
         {
-            // Overheard (incl. RF echoes of our own TX) → Messages tree.
+            // Overheard third-party traffic only — never our own callsign under Messages.
             var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
             var threadMessages = ThreadMessages(threadKey).ToList();
             var symbolCall = threadMessages
@@ -955,7 +1201,20 @@ public partial class MainViewModel : ViewModelBase
             MarkUnread(stableKey);
         }
 
-        UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
+        // Inbox/Outbox grids honor ShowAckMessagesInTraffic; store still holds the row.
+        if (ShouldShowMessageInOpenTrafficList(message))
+            UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
+    }
+
+    /// <summary>
+    /// Hidden ACK rows must not appear in an open Inbox/Outbox list; other tree nodes unchanged.
+    /// </summary>
+    private bool ShouldShowMessageInOpenTrafficList(AprsMessage message)
+    {
+        if (PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, message))
+            return true;
+        return SelectedNode is not { NodeKind: "direct" or "outbox-call" };
     }
 
     private void UpsertBeacon(AprsBeacon beacon)
@@ -970,6 +1229,19 @@ public partial class MainViewModel : ViewModelBase
         UpsertBeaconFolderNode(call, beacons);
         MarkUnread(stableKey);
         RefreshSymbolsForCallsign(call);
+
+        // Beacons with CQ in the comment also live under the CQ root (same as To=CQ messages).
+        if (IsCqBeacon(beacon))
+        {
+            RefreshCqRoot();
+            if (!beacon.IsOutgoing)
+            {
+                MarkUnread(_cqRoot.StableKey);
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
+        }
+
         UpsertTrafficListRow(TrafficListItemViewModel.FromBeacon(beacon));
     }
 
@@ -977,7 +1249,11 @@ public partial class MainViewModel : ViewModelBase
     {
         var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
 
-        if (message.IsOutgoing)
+        if (IsCqMessage(message))
+        {
+            RefreshCqRoot();
+        }
+        else if (message.IsOutgoing)
         {
             var to = message.ToCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
@@ -988,6 +1264,20 @@ public partial class MainViewModel : ViewModelBase
                 callsign: to,
                 messages: OutboxMessages(to),
                 symbolCallsign: to);
+
+            if (HasInboxPeer(myCall, to) ||
+                _directInbox.Children.Any(c =>
+                    string.Equals(c.Callsign, to, StringComparison.OrdinalIgnoreCase)))
+            {
+                UpsertMessageFolderNode(
+                    _directInbox,
+                    nodeKind: "direct",
+                    displayKey: to,
+                    stableKey: $"direct|{to}",
+                    callsign: to,
+                    messages: DirectConversationMessages(myCall, to),
+                    symbolCallsign: to);
+            }
         }
         else if (IsDirectInboxMessage(message, myCall))
         {
@@ -1001,7 +1291,7 @@ public partial class MainViewModel : ViewModelBase
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
         }
-        else
+        else if (!InvolvesOwnCallsign(message, myCall))
         {
             var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
             var threadMessages = ThreadMessages(threadKey).ToList();
@@ -1027,17 +1317,31 @@ public partial class MainViewModel : ViewModelBase
         var call = beacon.Callsign.ToUpperInvariant();
         UpsertBeaconFolderNode(call, BeaconMessages(call).ToList());
         RefreshSymbolsForCallsign(call);
+        if (IsCqBeacon(beacon))
+            RefreshCqRoot();
         RemoveTrafficListPayload(beacon);
     }
 
     private IEnumerable<AprsMessage> DirectConversationMessages(string myCall, string other) =>
         _services.Messages.Messages
             .Where(m => IsDirectConversationMessage(m, myCall, other))
-            .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
+            .Where(m => PassesInboxConversationFilter(OnlyShowDirectPackets, m))
+            .Where(m => PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, m));
+
+    /// <summary>True when Inbox already has (or should have) a peer folder from inbound Direct-to-me.</summary>
+    private bool HasInboxPeer(string myCall, string peerCallsign) =>
+        _services.Messages.Messages.Any(m =>
+            IsDirectInboxMessage(m, myCall) &&
+            string.Equals(m.FromCallsign, peerCallsign, StringComparison.OrdinalIgnoreCase));
 
     private IEnumerable<AprsMessage> ThreadMessages(string threadKey) =>
         _services.Messages.Messages
             .Where(m => !m.IsOutgoing &&
+                        !IsCqMessage(m) &&
+                        !InvolvesOwnCallsign(
+                            m,
+                            _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty) &&
                         string.Equals(
                             AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                             threadKey,
@@ -1047,12 +1351,58 @@ public partial class MainViewModel : ViewModelBase
     private IEnumerable<AprsMessage> OutboxMessages(string toCallsign) =>
         _services.Messages.Messages
             .Where(m => m.IsOutgoing &&
-                        string.Equals(m.ToCallsign, toCallsign, StringComparison.OrdinalIgnoreCase));
+                        !IsCqMessage(m) &&
+                        string.Equals(m.ToCallsign, toCallsign, StringComparison.OrdinalIgnoreCase))
+            .Where(m => PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, m));
+
+    private IEnumerable<AprsMessage> CqMessages() =>
+        _services.Messages.Messages.Where(IsCqMessage);
+
+    private IEnumerable<AprsBeacon> CqBeacons() =>
+        _services.Messages.Beacons.Where(IsCqBeacon);
 
     private IEnumerable<AprsBeacon> BeaconMessages(string callsign) =>
         _services.Messages.Beacons
             .Where(b => string.Equals(b.Callsign, callsign, StringComparison.OrdinalIgnoreCase))
             .Where(b => PassesDirectPacketFilter(OnlyShowDirectPackets, b.IsOutgoing, b.HeardDirect));
+
+    private void RefreshCqRoot()
+    {
+        var onlyDirect = OnlyShowDirectPackets;
+        var cqMessages = CqMessages()
+            .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
+            .OrderBy(m => m.TimestampUtc)
+            .ToList();
+        var cqBeacons = CqBeacons()
+            .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
+            .OrderBy(b => b.TimestampUtc)
+            .ToList();
+        var count = cqMessages.Count + cqBeacons.Count;
+
+        if (count == 0)
+        {
+            _unreadKeys.Remove(_cqRoot.StableKey);
+            _cqRoot.Title = "CQ";
+            _cqRoot.Detail = null;
+            _cqRoot.Highlight = TreeCallsignHighlight.None;
+            _cqRoot.HasUnread = false;
+            if (SelectedNode is { NodeKind: "cq" })
+            {
+                // Keep selection; list just goes empty.
+                ClearStructuredDetail();
+            }
+
+            return;
+        }
+
+        _cqRoot.Title = $"CQ  ({count})";
+        _cqRoot.Detail = BuildCqSectionDetail(cqMessages, cqBeacons);
+        _cqRoot.Highlight = cqMessages.Count > 0
+            ? ResolveMessageHighlight(cqMessages)
+            : ResolveBeaconHighlight(cqBeacons);
+        _cqRoot.HasUnread = _unreadKeys.Contains(_cqRoot.StableKey);
+    }
 
     private void UpsertMessageFolderNode(
         TreeNodeViewModel parent,
@@ -1298,7 +1648,7 @@ public partial class MainViewModel : ViewModelBase
     }
 
     private bool SelectedNodeOwnsPayload(object payload) =>
-        SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" } node &&
+        SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" or "cq" } node &&
         NodeOwnsPayload(node, payload);
 
     private bool NodeOwnsPayload(TreeNodeViewModel node, object payload)
@@ -1310,12 +1660,20 @@ public partial class MainViewModel : ViewModelBase
                 IsDirectConversationMessage(m, myCall, node.Callsign!),
             ("thread", AprsMessage m) =>
                 !m.IsOutgoing &&
+                !IsCqMessage(m) &&
+                !InvolvesOwnCallsign(m, myCall) &&
                 string.Equals(
                     AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                     node.Callsign ?? ThreadKeyFromStable(node.StableKey),
                     StringComparison.OrdinalIgnoreCase),
             ("outbox-call", AprsMessage m) when !string.IsNullOrWhiteSpace(node.Callsign) =>
-                m.IsOutgoing && string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
+                m.IsOutgoing &&
+                !IsCqMessage(m) &&
+                string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
+            ("cq", AprsMessage m) =>
+                IsCqMessage(m),
+            ("cq", AprsBeacon b) =>
+                IsCqBeacon(b),
             ("beacon-call", AprsBeacon b) when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 string.Equals(b.Callsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
             _ => false
@@ -1358,7 +1716,7 @@ public partial class MainViewModel : ViewModelBase
             ShowTrafficItemDetails(SelectedTrafficItem);
         }
 
-        if (SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" } &&
+        if (SelectedNode is { NodeKind: "direct" or "thread" or "outbox-call" or "beacon-call" or "cq" } &&
             TrafficListItems.Count == 0)
         {
             // Folder may still exist with filtered-out rows; keep node, clear details.
@@ -1385,35 +1743,39 @@ public partial class MainViewModel : ViewModelBase
 
         var onlyDirect = OnlyShowDirectPackets;
 
-        var direct = _services.Messages.Messages
+        // Inbox peers come from inbound Direct-to-me; folder lists inbound + our replies.
+        var inboxPeers = _services.Messages.Messages
             .Where(m => IsDirectInboxMessage(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
-            .GroupBy(m => m.FromCallsign.ToUpperInvariant())
-            .OrderBy(g => g.Key);
+            .Select(m => m.FromCallsign.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in direct)
+        foreach (var peer in inboxPeers)
         {
-            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            var ordered = DirectConversationMessages(myCall, peer)
+                .OrderBy(m => m.TimestampUtc)
+                .ToList();
             if (ordered.Count == 0)
                 continue;
-            var key = $"direct|{group.Key}";
+            var key = $"direct|{peer}";
             _directInbox.Children.Add(new TreeNodeViewModel
             {
-                Title = $"{group.Key}  ({ordered.Count})",
+                Title = $"{peer}  ({ordered.Count})",
                 NodeKind = "direct",
-                Callsign = group.Key,
+                Callsign = peer,
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
                 Highlight = ResolveMessageHighlight(ordered),
-                SymbolImage = ResolveSymbolImage(group.Key),
+                SymbolImage = ResolveSymbolImage(peer),
                 HasUnread = _unreadKeys.Contains(key)
             });
         }
 
-        // Overheard Messages: everything that is not Direct Inbox and not Outbox/Sent.
+        // Overheard Messages: third-party only — never our own callsign, CQ, or Outbox/Sent.
         var overheard = _services.Messages.Messages
-            .Where(m => !m.IsOutgoing && !IsDirectInboxMessage(m, myCall))
+            .Where(m => !m.IsOutgoing && !IsCqMessage(m) && !InvolvesOwnCallsign(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .GroupBy(m => AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign))
             .OrderBy(g => g.Key);
@@ -1442,6 +1804,8 @@ public partial class MainViewModel : ViewModelBase
             });
         }
 
+        RefreshCqRoot();
+
         foreach (var beaconGroup in _services.Messages.Beacons
                      .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
                      .GroupBy(b => b.Callsign.ToUpperInvariant())
@@ -1464,24 +1828,27 @@ public partial class MainViewModel : ViewModelBase
             });
         }
 
-        var outbox = _services.Messages.Messages
-            .Where(m => m.IsOutgoing)
-            .GroupBy(m => m.ToCallsign.ToUpperInvariant())
-            .OrderBy(g => g.Key);
+        var outboxPeers = _services.Messages.Messages
+            .Where(m => m.IsOutgoing && !IsCqMessage(m))
+            .Select(m => m.ToCallsign.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in outbox)
+        foreach (var peer in outboxPeers)
         {
-            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
-            var key = $"outbox-call|{group.Key}";
+            var ordered = OutboxMessages(peer).OrderBy(m => m.TimestampUtc).ToList();
+            if (ordered.Count == 0)
+                continue;
+            var key = $"outbox-call|{peer}";
             _outboxRoot.Children.Add(new TreeNodeViewModel
             {
-                Title = $"{group.Key}  ({ordered.Count})",
+                Title = $"{peer}  ({ordered.Count})",
                 NodeKind = "outbox-call",
-                Callsign = group.Key,
+                Callsign = peer,
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                SymbolImage = ResolveSymbolImage(group.Key)
+                SymbolImage = ResolveSymbolImage(peer)
             });
         }
 
@@ -1545,6 +1912,37 @@ public partial class MainViewModel : ViewModelBase
             sb.AppendLine(msg.Body);
             sb.AppendLine();
         }
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string BuildCqSectionDetail(
+        IReadOnlyList<AprsMessage> messages,
+        IReadOnlyList<AprsBeacon> beacons)
+    {
+        var sb = new StringBuilder();
+        foreach (var item in messages.Cast<object>().Concat(beacons)
+                     .OrderBy(o => o switch
+                     {
+                         AprsMessage m => m.TimestampUtc,
+                         AprsBeacon b => b.TimestampUtc,
+                         _ => DateTimeOffset.MinValue
+                     }))
+        {
+            switch (item)
+            {
+                case AprsMessage msg:
+                    sb.AppendLine($"[{msg.TimestampDisplay}] {msg.FromCallsign} → {msg.ToCallsign}");
+                    sb.AppendLine(msg.Body);
+                    sb.AppendLine();
+                    break;
+                case AprsBeacon beacon:
+                    sb.AppendLine($"[{beacon.TimestampDisplay}] {beacon.Callsign} (beacon)");
+                    sb.AppendLine(beacon.Summary);
+                    sb.AppendLine();
+                    break;
+            }
+        }
+
         return sb.ToString().TrimEnd();
     }
 

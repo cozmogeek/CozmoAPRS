@@ -23,7 +23,13 @@ public static class AprsPacketDetail
 
         AddPath(fields, message.DigipeaterPath, message.HeardDirect);
         AddDestination(fields, message.Destination);
-        AddFlags(fields, message.IsOutgoing, message.WasIgated, message.TimestampDisplay);
+        AddFlags(
+            fields,
+            message.IsOutgoing,
+            message.WasIgated,
+            message.TimestampDisplay,
+            message.Acknowledged,
+            message.Digipeated);
         return fields;
     }
 
@@ -73,7 +79,7 @@ public static class AprsPacketDetail
 
         AddPath(fields, beacon.Path, beacon.HeardDirect);
         AddDestination(fields, beacon.Destination);
-        AddFlags(fields, beacon.IsOutgoing, beacon.WasIgated, beacon.TimestampDisplay);
+        AddFlags(fields, beacon.IsOutgoing, beacon.WasIgated, beacon.TimestampDisplay, acknowledged: false, digipeated: false);
         return fields;
     }
 
@@ -209,7 +215,13 @@ public static class AprsPacketDetail
         });
     }
 
-    private static void AddFlags(List<DetailField> fields, bool outgoing, bool igated, string timestamp)
+    private static void AddFlags(
+        List<DetailField> fields,
+        bool outgoing,
+        bool igated,
+        string timestamp,
+        bool acknowledged,
+        bool digipeated)
     {
         fields.Add(new DetailField { Label = "Time", Value = timestamp });
         var flags = new List<string>();
@@ -217,6 +229,10 @@ public static class AprsPacketDetail
             flags.Add("TX");
         else
             flags.Add("RX");
+        if (outgoing && acknowledged)
+            flags.Add("Acknowledged");
+        else if (outgoing && digipeated)
+            flags.Add("Digipeated");
         if (igated)
             flags.Add("iGated");
         fields.Add(new DetailField { Label = "Flags", Value = string.Join(", ", flags) });

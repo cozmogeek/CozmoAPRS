@@ -237,7 +237,7 @@ public class TreeCallsignHighlightTests
             var messages = new MessageService(settings, tnc, aprsIs, store);
             var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             Assert.Equal(TreeCallsignHighlight.Direct, direct.Children.Single(c => c.Callsign == "W1AW").Highlight);
             Assert.Equal(TreeCallsignHighlight.ViaAllowList, direct.Children.Single(c => c.Callsign == "K1ABC").Highlight);
         }

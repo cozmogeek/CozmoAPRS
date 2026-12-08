@@ -94,5 +94,9 @@ public sealed class SettingsService
 
         if (string.IsNullOrWhiteSpace(settings.AprsIs.SelectedServer))
             settings.AprsIs.SelectedServer = "noam.aprs2.net";
+
+        // First-time / blank IS login → RF base callsign + -10 (does not overwrite customs).
+        if (string.IsNullOrWhiteSpace(settings.AprsIs.LoginCallsign))
+            settings.AprsIs.SyncLoginCallsignWithRfCallsign(null, settings.Aprs.Callsign);
     }
 }

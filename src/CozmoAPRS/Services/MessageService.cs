@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CozmoAPRS.Models;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Services;
@@ -30,9 +31,13 @@ public sealed class MessageService
     private readonly IAprsIsService _aprsIs;
     private readonly MessageStoreService _store;
     private readonly object _persistGate = new();
+    private readonly object _ackedInboundGate = new();
+    private readonly HashSet<string> _ackedInboundKeys = new(StringComparer.Ordinal);
     private int _nextMsgId = 1;
     private bool _loading;
     private bool _dirty;
+    /// <summary>Persisted one-time migration gate for <see cref="BackfillDigipeatedFlags"/>.</summary>
+    private bool _digipeatedBackfillCompleted;
 
     public ObservableCollection<AprsMessage> Messages { get; } = [];
     public ObservableCollection<AprsBeacon> Beacons { get; } = [];
@@ -152,16 +157,111 @@ public sealed class MessageService
                 HistoryLines.Add(line);
 
             _nextMsgId = Math.Max(1, data.NextMessageId);
+            _digipeatedBackfillCompleted = data.DigipeatedBackfillCompleted;
+            // Drop ✓ left by older digipeat-echo logic when no matching ackNNNN remains.
+            ReconcileAcknowledgedFlags();
+            // One-time only: backfill Digipeated from stored own digi echoes for legacy stores.
+            var ranDigiMigration = false;
+            if (!_digipeatedBackfillCompleted)
+            {
+                BackfillDigipeatedFlags();
+                _digipeatedBackfillCompleted = true;
+                ranDigiMigration = true;
+            }
+
             LoadedFromDisk = _store.FileExists &&
                              (Messages.Count > 0 || Beacons.Count > 0 || HistoryLines.Count > 0);
-            _dirty = false;
+            _dirty = ranDigiMigration;
         }
         finally
         {
             _loading = false;
         }
 
+        if (_dirty)
+            SaveToDisk();
+
         TrafficReset?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Clear <see cref="AprsMessage.Acknowledged"/> on Sent rows that have no matching
+    /// inbound <c>ackNNNN</c> from that peer within <see cref="AckCorrelation.Window"/>
+    /// (heals digipeat-echo false positives and id-wrap late acks).
+    /// </summary>
+    public int ReconcileAcknowledgedFlags()
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        var cleared = 0;
+        foreach (var sent in Messages.Where(m => m.IsOutgoing && m.Acknowledged))
+        {
+            if (HasMatchingIncomingAck(sent, myCall))
+                continue;
+            sent.Acknowledged = false;
+            cleared++;
+        }
+
+        return cleared;
+    }
+
+    /// <summary>
+    /// One-time migration helper: set <see cref="AprsMessage.Digipeated"/> on Sent rows
+    /// that still have a matching own digipeated RF echo in the store (peer + id/body +
+    /// <see cref="AckCorrelation.Window"/>). Invoked from <see cref="LoadFromDisk"/> only
+    /// when <c>DigipeatedBackfillCompleted</c> is false, then the store flag is persisted
+    /// so later starts skip forever. Live echoes still use
+    /// <see cref="MarkDigipeatedFromOwnEcho"/>. Does not clear Digipeated if the echo
+    /// was later culled.
+    /// </summary>
+    public int BackfillDigipeatedFlags()
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (string.IsNullOrEmpty(myCall))
+            return 0;
+
+        var marked = 0;
+        foreach (var sent in Messages.Where(m => m.IsOutgoing && !m.Digipeated).ToList())
+        {
+            if (!HasMatchingOwnDigipeatEcho(sent, myCall))
+                continue;
+            sent.Digipeated = true;
+            marked++;
+        }
+
+        return marked;
+    }
+
+    private bool HasMatchingIncomingAck(AprsMessage sent, string myCall)
+    {
+        if (string.IsNullOrEmpty(sent.MessageId))
+            return false;
+
+        return Messages.Any(a =>
+            !a.IsOutgoing &&
+            CallsignsMatch(a.FromCallsign, sent.ToCallsign) &&
+            (string.IsNullOrEmpty(myCall) || CallsignsMatch(a.ToCallsign, myCall)) &&
+            AprsCodec.TryGetAckedMessageId(a.Body, out var ackId) &&
+            string.Equals(ackId, sent.MessageId, StringComparison.OrdinalIgnoreCase) &&
+            AckCorrelation.FitsWindow(sent.TimestampUtc, a.TimestampUtc));
+    }
+
+    private bool HasMatchingOwnDigipeatEcho(AprsMessage sent, string myCall)
+    {
+        var hasId = !string.IsNullOrWhiteSpace(sent.MessageId);
+        var normalizedBody = AprsCodec.SanitizeMessageText(sent.Body);
+        return Messages.Any(e =>
+            !e.IsOutgoing &&
+            CallsignsMatch(e.FromCallsign, myCall) &&
+            CallsignsMatch(e.ToCallsign, sent.ToCallsign) &&
+            IgateSubmitPolicy.PathHasUsedDigi(e.DigipeaterPath) &&
+            AckCorrelation.FitsWindow(sent.TimestampUtc, e.TimestampUtc) &&
+            (hasId
+                ? string.Equals(e.MessageId, sent.MessageId, StringComparison.OrdinalIgnoreCase)
+                : string.IsNullOrWhiteSpace(e.MessageId) &&
+                  string.Equals(
+                      AprsCodec.SanitizeMessageText(e.Body),
+                      normalizedBody,
+                      StringComparison.OrdinalIgnoreCase)));
     }
 
     public void SaveToDisk()
@@ -175,6 +275,7 @@ public sealed class MessageService
             {
                 SchemaVersion = 1,
                 NextMessageId = _nextMsgId,
+                DigipeatedBackfillCompleted = _digipeatedBackfillCompleted,
                 Messages = Messages.ToList(),
                 Beacons = Beacons.ToList(),
                 HistoryLines = HistoryLines.ToList()
@@ -247,6 +348,125 @@ public sealed class MessageService
         return msgId;
     }
 
+    /// <summary>
+    /// Send CQ as an APRS message: To=<c>CQ</c>, body=<c>{CqMessage} @ {Gridsquare}</c>.
+    /// Requires callsign, non-empty CQ text, and a valid gridsquare (throws otherwise).
+    /// </summary>
+    public Task<string> SendCqAsync(CancellationToken cancellationToken = default)
+    {
+        var aprs = _settings.Current.Aprs;
+        if (!aprs.CanTransmit)
+            throw new InvalidOperationException("Set your callsign in APRS Config before transmitting.");
+        if (string.IsNullOrWhiteSpace(aprs.CqMessage))
+            throw new InvalidOperationException("Set a CQ message in APRS Config before sending CQ.");
+        if (string.IsNullOrWhiteSpace(aprs.Gridsquare) || !AprsSettings.IsValidGridsquare(aprs.Gridsquare))
+            throw new InvalidOperationException("Set a valid 4-character gridsquare in APRS Config before sending CQ.");
+
+        var body = AprsSettings.BuildCqBody(aprs.CqMessage, aprs.Gridsquare);
+        if (body.Length > AprsCodec.MessageTextMaxLength)
+            body = body[..AprsCodec.MessageTextMaxLength];
+
+        return SendMessageAsync("CQ", body, cancellationToken);
+    }
+
+    /// <summary>
+    /// True when <paramref name="message"/> is a Direct Inbox RF message addressed to us
+    /// with a message id, and is not itself an <c>ack</c>/<c>rej</c>. Does not check the
+    /// enable setting or TNC connection.
+    /// </summary>
+    public bool IsEligibleForAutoAck(AprsMessage message)
+    {
+        if (message.IsOutgoing)
+            return false;
+        if (string.IsNullOrWhiteSpace(message.MessageId))
+            return false;
+        if (AprsCodec.IsAckOrRejectBody(message.Body))
+            return false;
+
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(myCall) || !_settings.Current.Aprs.CanTransmit)
+            return false;
+        if (!CallsignsMatch(message.ToCallsign, myCall))
+            return false;
+        if (CallsignsMatch(message.FromCallsign, myCall))
+            return false;
+
+        return AprsCodec.NormalizeMessageId(message.MessageId).Length > 0;
+    }
+
+    /// <summary>
+    /// Send one APRS <c>ackNNNN</c> to the sender when Message Acknowledgements are enabled,
+    /// the message is Direct Inbox eligible, TNC is connected, and this from+id was not
+    /// already acked. Never acks received <c>ack</c>/<c>rej</c> packets. Returns true when
+    /// a frame was transmitted.
+    /// </summary>
+    public async Task<bool> TrySendMessageAckAsync(
+        AprsMessage inbound,
+        CancellationToken cancellationToken = default)
+    {
+        if (_loading)
+            return false;
+        if (!_settings.Current.Aprs.SendMessageAcknowledgements)
+            return false;
+        if (!IsEligibleForAutoAck(inbound))
+            return false;
+        if (_tnc.State != ConnectionState.Connected)
+            return false;
+
+        var id = AprsCodec.NormalizeMessageId(inbound.MessageId);
+        var fromPeer = inbound.FromCallsign.Trim().ToUpperInvariant();
+        var key = $"{fromPeer}|{id}";
+        lock (_ackedInboundGate)
+        {
+            if (!_ackedInboundKeys.Add(key))
+                return false;
+        }
+
+        try
+        {
+            var from = RequireCallsign();
+            var body = AprsCodec.BuildMessageAckBody(id);
+            var digiPath = AprsTxPath.Resolve(_settings.Current.Aprs);
+            var destination = AprsIdentity.TxDestinationTocall;
+            // ACK has no trailing {msgid} of its own — body is ackNNNN.
+            var infoBytes = AprsCodec.BuildMessageInfo(fromPeer, body, messageId: null);
+            var infoText = System.Text.Encoding.ASCII.GetString(infoBytes);
+            var rawPacket = string.IsNullOrWhiteSpace(digiPath)
+                ? $"{from}>{destination}:{infoText}"
+                : $"{from}>{destination},{digiPath}:{infoText}";
+            var ack = new AprsMessage
+            {
+                FromCallsign = from,
+                ToCallsign = fromPeer,
+                Body = body,
+                IsOutgoing = true,
+                MessageId = null,
+                DigipeaterPath = digiPath,
+                Destination = destination,
+                RawPacket = rawPacket,
+                TimestampUtc = UtcTimestamp.Now
+            };
+
+            var ax25 = BuildMessageFrame(ack);
+            await _tnc.SendFrameAsync(ax25, cancellationToken).ConfigureAwait(false);
+
+            RunOnUi(() =>
+            {
+                AddMessage(ack);
+                AppendHistory(ack);
+                NotifyChanged();
+                ItemAdded?.Invoke(this, ack);
+            });
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppendAprsIsHistory($"Message ACK to {fromPeer} failed: {ex.Message}", HistoryLineKind.AprsIsError);
+            return false;
+        }
+    }
+
     public async Task SendBeaconAsync(string? comment = null, CancellationToken cancellationToken = default)
     {
         var from = RequireCallsign();
@@ -301,25 +521,25 @@ public sealed class MessageService
     {
         void Apply()
         {
-            var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-            if (!string.IsNullOrEmpty(myCall) &&
-                CallsignsMatch(message.FromCallsign, myCall) &&
-                !string.IsNullOrEmpty(message.MessageId))
-            {
-                // Digipeated/satellite echo of our own message — mark local TX ack'd; still iGate below.
-                var pending = Messages.LastOrDefault(m =>
-                    m.IsOutgoing &&
-                    string.Equals(m.MessageId, message.MessageId, StringComparison.OrdinalIgnoreCase) &&
-                    CallsignsMatch(m.ToCallsign, message.ToCallsign));
-                if (pending is not null)
-                    pending.Acknowledged = true;
-            }
+            // Peer ackNNNN addressed to us → mark matching Outbox/Inbox Sent row acknowledged.
+            var ackedOutgoing = MarkAcknowledgedFromIncomingAck(message);
+            // Digipeated RF echo of our own TX → yellow ✓ on that Sent row (not a second Inbox row).
+            var digipeatedOutgoing = MarkDigipeatedFromOwnEcho(message);
 
             AddMessage(message);
             var historyEntry = AppendHistory(message);
             NotifyChanged();
             ItemAdded?.Invoke(this, message);
+            if (ackedOutgoing is not null)
+                ItemAdded?.Invoke(this, ackedOutgoing);
+            if (digipeatedOutgoing is not null &&
+                !ReferenceEquals(digipeatedOutgoing, ackedOutgoing))
+                ItemAdded?.Invoke(this, digipeatedOutgoing);
             RaiseRfPacketHeard();
+
+            // Live RF only: one APRS ack for Direct Inbox messages that carry a msgid.
+            if (!_loading)
+                _ = TrySendMessageAckAsync(message);
 
             // Never iGate during reload; only for live TNC-heard packets with a TNC-2 line.
             if (!_loading && !string.IsNullOrWhiteSpace(tnc2Packet))
@@ -402,8 +622,8 @@ public sealed class MessageService
     }
 
     /// <summary>
-    /// Delete Direct Inbox messages from <paramref name="otherCallsign"/> addressed to us.
-    /// Own Sent stay in Outbox and are not removed here.
+    /// Delete an Inbox peer conversation: inbound from <paramref name="otherCallsign"/> to us
+    /// and our outgoing replies to that peer.
     /// </summary>
     public int DeleteDirectConversation(string otherCallsign)
     {
@@ -411,14 +631,25 @@ public sealed class MessageService
         otherCallsign = otherCallsign.Trim().ToUpperInvariant();
         var count = RemoveMessages(m =>
         {
-            if (m.IsOutgoing)
+            if (string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (string.IsNullOrEmpty(myCall))
-                return CallsignsMatch(m.FromCallsign, otherCallsign);
 
-            return CallsignsMatch(m.ToCallsign, myCall) &&
-                   CallsignsMatch(m.FromCallsign, otherCallsign) &&
-                   !CallsignsMatch(m.FromCallsign, myCall);
+            // Our replies to this peer.
+            if (m.IsOutgoing && CallsignsMatch(m.ToCallsign, otherCallsign))
+                return true;
+
+            // Inbound Direct-to-me from this peer.
+            if (!m.IsOutgoing)
+            {
+                if (string.IsNullOrEmpty(myCall))
+                    return CallsignsMatch(m.FromCallsign, otherCallsign);
+
+                return CallsignsMatch(m.ToCallsign, myCall) &&
+                       CallsignsMatch(m.FromCallsign, otherCallsign) &&
+                       !CallsignsMatch(m.FromCallsign, myCall);
+            }
+
+            return false;
         });
         if (count > 0)
         {
@@ -452,6 +683,24 @@ public sealed class MessageService
     {
         toCallsign = toCallsign.Trim().ToUpperInvariant();
         var count = RemoveMessages(m => m.IsOutgoing && CallsignsMatch(m.ToCallsign, toCallsign));
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Delete CQ-section traffic: messages addressed to CQ, plus beacons whose comment
+    /// contains <c>CQ</c> (they also appear under the CQ tree).
+    /// </summary>
+    public int DeleteCqMessages()
+    {
+        var count = RemoveMessages(m =>
+            string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase));
+        count += RemoveBeacons(b => b.MentionsCq);
         if (count > 0)
         {
             RebuildHistoryLines();
@@ -853,6 +1102,134 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(from) || !_settings.Current.Aprs.CanTransmit)
             throw new InvalidOperationException("Callsign is required to transmit.");
         return from;
+    }
+
+    /// <summary>
+    /// If <paramref name="inbound"/> is <c>ackNNNN</c> to our callsign, mark the matching
+    /// outgoing message as <see cref="AprsMessage.Acknowledged"/>.
+    /// Match: peer callsign + message id + ack heard at/after send and within
+    /// <see cref="AckCorrelation.Window"/> (prefer newest unacked Sent in that window).
+    /// Returns that outgoing message when newly marked (for UI refresh).
+    /// </summary>
+    public AprsMessage? MarkAcknowledgedFromIncomingAck(AprsMessage inbound)
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (inbound.IsOutgoing)
+            return null;
+        if (string.IsNullOrEmpty(myCall))
+            return null;
+        if (!CallsignsMatch(inbound.ToCallsign, myCall))
+            return null;
+        if (!AprsCodec.TryGetAckedMessageId(inbound.Body, out var ackId))
+            return null;
+
+        var pending = FindOutgoingForIncomingAck(inbound.FromCallsign, ackId, inbound.TimestampUtc);
+        if (pending is null)
+            return null;
+
+        pending.Acknowledged = true;
+        return pending;
+    }
+
+    /// <summary>
+    /// If <paramref name="inbound"/> is a digipeated RF echo of our own TX
+    /// (<c>From=me</c>, used digi in path), mark the matching Sent row
+    /// <see cref="AprsMessage.Digipeated"/>. Does not create an Inbox inbound row.
+    /// Match: peer (To) + message id (or body when no id) + hear time within
+    /// <see cref="AckCorrelation.Window"/> (prefer newest not-yet-digipeated Sent).
+    /// </summary>
+    public AprsMessage? MarkDigipeatedFromOwnEcho(AprsMessage inbound)
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (inbound.IsOutgoing)
+            return null;
+        if (string.IsNullOrEmpty(myCall))
+            return null;
+        if (!CallsignsMatch(inbound.FromCallsign, myCall))
+            return null;
+        if (!IgateSubmitPolicy.PathHasUsedDigi(inbound.DigipeaterPath))
+            return null;
+
+        var pending = FindOutgoingForOwnDigipeatEcho(
+            inbound.ToCallsign,
+            inbound.MessageId,
+            inbound.Body,
+            inbound.TimestampUtc);
+        if (pending is null)
+            return null;
+
+        pending.Digipeated = true;
+        return pending;
+    }
+
+    /// <summary>
+    /// Newest unacked Sent to <paramref name="peerCallsign"/> with <paramref name="messageId"/>
+    /// whose send time fits <see cref="AckCorrelation.Window"/> relative to
+    /// <paramref name="ackHeardAt"/>.
+    /// </summary>
+    public AprsMessage? FindOutgoingForIncomingAck(
+        string peerCallsign,
+        string messageId,
+        DateTimeOffset ackHeardAt)
+    {
+        return Messages
+            .Where(m =>
+                m.IsOutgoing &&
+                !m.Acknowledged &&
+                string.Equals(m.MessageId, messageId, StringComparison.OrdinalIgnoreCase) &&
+                CallsignsMatch(m.ToCallsign, peerCallsign) &&
+                AckCorrelation.FitsWindow(m.TimestampUtc, ackHeardAt))
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Newest not-yet-digipeated Sent to <paramref name="peerCallsign"/> matching
+    /// <paramref name="messageId"/> (or <paramref name="body"/> when id missing) within
+    /// <see cref="AckCorrelation.Window"/> of <paramref name="echoHeardAt"/>.
+    /// </summary>
+    public AprsMessage? FindOutgoingForOwnDigipeatEcho(
+        string peerCallsign,
+        string? messageId,
+        string body,
+        DateTimeOffset echoHeardAt)
+    {
+        var hasId = !string.IsNullOrWhiteSpace(messageId);
+        var normalizedBody = AprsCodec.SanitizeMessageText(body);
+        return Messages
+            .Where(m =>
+                m.IsOutgoing &&
+                !m.Digipeated &&
+                CallsignsMatch(m.ToCallsign, peerCallsign) &&
+                AckCorrelation.FitsWindow(m.TimestampUtc, echoHeardAt) &&
+                (hasId
+                    ? string.Equals(m.MessageId, messageId, StringComparison.OrdinalIgnoreCase)
+                    : string.IsNullOrWhiteSpace(m.MessageId) &&
+                      string.Equals(
+                          AprsCodec.SanitizeMessageText(m.Body),
+                          normalizedBody,
+                          StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Prefer the Avalonia UI thread; fall back to inline when no dispatcher is available (unit tests).
+    /// </summary>
+    private static void RunOnUi(Action action)
+    {
+        try
+        {
+            var ui = Avalonia.Threading.Dispatcher.UIThread;
+            if (ui.CheckAccess())
+                action();
+            else
+                ui.Post(action);
+        }
+        catch
+        {
+            action();
+        }
     }
 
     private byte[] BuildMessageFrame(AprsMessage message)

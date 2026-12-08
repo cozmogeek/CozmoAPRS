@@ -55,14 +55,14 @@
                            Margin="24,2,0,0"
                            Text="Mode 3 matches digi path tokens and source callsign (SSID optional; trailing * ignored), e.g. RS0ISS*, DP0SNX-1, or source RS0ISS-4." />
 
-                <TextBlock Text="APRS-IS login callsign (optional)" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="APRS-IS login callsign" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <TextBox Text="{Binding LoginCallsign}"
-                         PlaceholderText="e.g. KM7DOS-10 (blank = same as APRS Config)"
-                         ToolTip.Tip="Used for APRS-IS user login and ,qAR,IGATECALL. Leave blank to use the RF callsign from APRS Config." />
+                         PlaceholderText="e.g. KM7DOS-10"
+                         ToolTip.Tip="Defaults to your APRS callsign with SSID -10 (e.g. KM7DOS-10). Override if you prefer a different SSID." />
                 <TextBlock TextWrapping="Wrap"
                            Opacity="0.75"
                            FontSize="12"
-                           Text="aprsc forces TCPIP*,qAC whenever FROMCALL equals the verified login — digipeat path and qAR are wiped. To keep RF iGate path for your own digipeated beacons/messages, log in with a different SSID than RF TX (e.g. RF KM7DOS, login KM7DOS-10). Same base callsign passcode works." />
+                           Text="Choose a different SSID if you want to iGate your own heard/repeated messages from RF (example: RF KM7DOS, login KM7DOS-10). Same passcode works for any SSID of your callsign." />
 
                 <TextBlock Text="APRS-IS Passcode (required to send)" FontWeight="SemiBold" Margin="0,8,0,0" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

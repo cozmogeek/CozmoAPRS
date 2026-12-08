@@ -6,7 +6,7 @@ Built with **.NET 10** and **Avalonia UI** (dark theme by default). Targets **Wi
 
 ## Features (v1)
 
-- Messaging-first main window (Direct Inbox / Messages / Beacons / Outbox tree + detail + Log)
+- Messaging-first main window (Inbox / CQ / Messages / Beacons / Outbox tree + detail + Log)
 - Log pane (UTC, capped at 500 lines): own TX (red), RF→iGate (green), APRS-IS errors (amber), optional debug (sky)
 - Traffic tree updates incrementally per packet (no full rebuild/sort each frame); messages/beacons capped at 500
 - “Only show direct packets” traffic-tree filter (hides digipeated-only RX; persists in settings)
@@ -75,7 +75,7 @@ App data lives under the OS app-data folder:
 | File | Purpose |
 |------|---------|
 | `settings.json` | APRS / TNC / APRS-IS config (incl. debug-to-history), paths, callsign, recent callsigns, tree pane width, history pane height, “Only show direct packets” |
-| `messages.json` | Direct Inbox / Messages / Beacons / Outbox source data + message history (UTC+Z) |
+| `messages.json` | Inbox / CQ / Messages / Beacons / Outbox source data + message history (UTC+Z) |
 
 - Windows: `%AppData%\CozmoAPRS\`
 - Linux: `~/.config/CozmoAPRS/` (via `ApplicationData`)

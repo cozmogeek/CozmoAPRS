@@ -14,6 +14,12 @@ public sealed class AprsMessage
     public string? MessageId { get; init; }
     public bool Acknowledged { get; set; }
 
+    /// <summary>
+    /// True when RF heard a digipeated copy of this local TX (same peer/id within the
+    /// correlation window). UI shows a yellow ✓ until <see cref="Acknowledged"/> (green).
+    /// </summary>
+    public bool Digipeated { get; set; }
+
     /// <summary>True after this RF-heard packet was successfully forwarded to APRS-IS (RF→iGate).</summary>
     public bool WasIgated { get; set; }
 

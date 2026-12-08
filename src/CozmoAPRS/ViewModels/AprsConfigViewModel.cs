@@ -16,6 +16,15 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _callsign = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CqMessageToolTip))]
+    private string _gridsquare = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CqMessageLengthHint))]
+    [NotifyPropertyChangedFor(nameof(CqMessageToolTip))]
+    private string _cqMessage = string.Empty;
+
+    [ObservableProperty]
     private string _location = string.Empty;
 
     [ObservableProperty]
@@ -46,6 +55,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     private bool _sendMessageAcknowledgements = true;
 
     [ObservableProperty]
+    private bool _showAckMessagesInTraffic;
+
+    [ObservableProperty]
     private int _retryCount = 3;
 
     [ObservableProperty]
@@ -65,6 +77,13 @@ public partial class AprsConfigViewModel : ViewModelBase
 
     public string BeaconCommentLengthHint =>
         $"{BeaconComment?.Length ?? 0}/{AprsCodec.CommentMaxLength} characters (APRS max)";
+
+    public string CqMessageLengthHint =>
+        $"{CqMessage?.Length ?? 0}/{AprsSettings.CqMessageMaxLength} characters " +
+        $"(leaves room for \" @ GRID\" within {AprsCodec.MessageTextMaxLength})";
+
+    public string CqMessageToolTip =>
+        AprsSettings.BuildCqFormatToolTip(CqMessage, Gridsquare) + " (F2).";
 
     public bool HasSymbolPreview => SymbolPreview is not null;
 
@@ -87,6 +106,8 @@ public partial class AprsConfigViewModel : ViewModelBase
     private void LoadFrom(AprsSettings aprs)
     {
         Callsign = aprs.Callsign;
+        Gridsquare = aprs.Gridsquare ?? string.Empty;
+        CqMessage = AprsSettings.NormalizeCqMessage(aprs.CqMessage);
         Location = aprs.Location;
         BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment)
             ? "CozmoAPRS"
@@ -115,6 +136,7 @@ public partial class AprsConfigViewModel : ViewModelBase
 
         PathInput = aprs.SelectedPath;
         SendMessageAcknowledgements = aprs.SendMessageAcknowledgements;
+        ShowAckMessagesInTraffic = aprs.ShowAckMessagesInTraffic;
         RetryCount = aprs.RetryCount;
         RetryDelaySeconds = aprs.RetryDelaySeconds;
         SavedPaths.Clear();
@@ -128,6 +150,13 @@ public partial class AprsConfigViewModel : ViewModelBase
         if (value is null || value.Length <= AprsCodec.CommentMaxLength)
             return;
         BeaconComment = value[..AprsCodec.CommentMaxLength];
+    }
+
+    partial void OnCqMessageChanged(string value)
+    {
+        if (value is null || value.Length <= AprsSettings.CqMessageMaxLength)
+            return;
+        CqMessage = value[..AprsSettings.CqMessageMaxLength];
     }
 
     partial void OnSymbolTableChanged(string value) => RefreshSymbolPreview();
@@ -175,6 +204,13 @@ public partial class AprsConfigViewModel : ViewModelBase
             return false;
         }
 
+        if (!AprsSettings.IsValidGridsquare(Gridsquare))
+        {
+            error = "Gridsquare must be a 4-character Maidenhead field square (e.g. CN87).";
+            ValidationError = error;
+            return false;
+        }
+
         if (!string.IsNullOrWhiteSpace(Location) && !LooksLikeAprsLocation(Location))
         {
             error = "Location should be APRS-style coordinates (e.g. 4903.50N/07201.75W).";
@@ -216,7 +252,12 @@ public partial class AprsConfigViewModel : ViewModelBase
             SavedPaths.Add(path);
 
         var aprs = _settings.Current.Aprs;
+        var previousCallsign = aprs.Callsign;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
+        // Keep APRS-IS login at base-10 when empty or still on the previous auto default.
+        _settings.Current.AprsIs.SyncLoginCallsignWithRfCallsign(previousCallsign, aprs.Callsign);
+        aprs.Gridsquare = AprsSettings.NormalizeGridsquare(Gridsquare);
+        aprs.CqMessage = AprsSettings.NormalizeCqMessage(CqMessage);
         aprs.SymbolTable = table.ToString();
         aprs.SymbolCode = code.ToString();
 
@@ -230,6 +271,7 @@ public partial class AprsConfigViewModel : ViewModelBase
         aprs.BeaconComment = string.IsNullOrWhiteSpace(comment) ? "CozmoAPRS" : comment;
         aprs.SelectedPath = path;
         aprs.SendMessageAcknowledgements = SendMessageAcknowledgements;
+        aprs.ShowAckMessagesInTraffic = ShowAckMessagesInTraffic;
         aprs.RetryCount = RetryCount;
         aprs.RetryDelaySeconds = RetryDelaySeconds;
         aprs.SavedPaths = new ObservableCollection<string>(SavedPaths);

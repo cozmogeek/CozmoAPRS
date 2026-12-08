@@ -57,6 +57,63 @@ public static partial class AprsCodec
     }
 
     /// <summary>
+    /// APRS message acknowledgement text for <paramref name="messageId"/>
+    /// (e.g. <c>ack01</c>). Empty when the id is unusable.
+    /// </summary>
+    public static string BuildMessageAckBody(string? messageId)
+    {
+        var id = NormalizeMessageId(messageId);
+        return id.Length == 0 ? string.Empty : "ack" + id;
+    }
+
+    /// <summary>
+    /// True when <paramref name="body"/> is an APRS <c>ack</c>/<c>rej</c> payload
+    /// (<c>ackNNNN</c> / <c>rejNNNN</c>, 1–5 alphanumeric id). Never auto-ACK these.
+    /// </summary>
+    public static bool IsAckOrRejectBody(string? body)
+    {
+        var text = (body ?? string.Empty).Trim();
+        if (text.Length < 4)
+            return false;
+
+        ReadOnlySpan<char> rest;
+        if (text.StartsWith("ack", StringComparison.OrdinalIgnoreCase))
+            rest = text.AsSpan(3);
+        else if (text.StartsWith("rej", StringComparison.OrdinalIgnoreCase))
+            rest = text.AsSpan(3);
+        else
+            return false;
+
+        if (rest.Length is < 1 or > MessageIdMaxLength)
+            return false;
+
+        foreach (var c in rest)
+        {
+            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// When <paramref name="body"/> is an APRS <c>ackNNNN</c> (not <c>rej</c>), returns the
+    /// acknowledged message id. Used to mark local Sent rows as acknowledged.
+    /// </summary>
+    public static bool TryGetAckedMessageId(string? body, out string messageId)
+    {
+        messageId = string.Empty;
+        var text = (body ?? string.Empty).Trim();
+        if (!text.StartsWith("ack", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!IsAckOrRejectBody(text))
+            return false;
+
+        messageId = NormalizeMessageId(text[3..]);
+        return messageId.Length > 0;
+    }
+
+    /// <summary>
     /// Build a position beacon Information Field with trailing comment (APRS 1.0.1).
     /// Supports:
     /// - uncompressed lat/long → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>
@@ -118,6 +175,13 @@ public static partial class AprsCodec
 
         return sb.ToString().PadRight(MessageAddresseeWidth);
     }
+
+    /// <summary>
+    /// UI/input form of an APRS message addressee: uppercase A–Z/0–9/- only, max
+    /// <see cref="MessageAddresseeWidth"/> (9) including SSID — no space padding.
+    /// </summary>
+    public static string ClampAddresseeInput(string? addressee) =>
+        NormalizeAddressee(addressee ?? string.Empty).TrimEnd();
 
     public static string SanitizeMessageText(string? body)
     {
@@ -268,6 +332,9 @@ public static partial class AprsCodec
 
     public static AprsInfo Parse(string text)
     {
+        // AX.25 / TNC info often ends with CR; strip before classifying fields.
+        text = text.TrimEnd('\r', '\n');
+
         if (text.Length >= 11 && text[0] == ':')
         {
             var addressee = text[1..10].Trim().ToUpperInvariant();
@@ -278,7 +345,9 @@ public static partial class AprsCodec
                 var brace = rest.LastIndexOf('{');
                 if (brace >= 0)
                 {
-                    msgId = rest[(brace + 1)..];
+                    msgId = NormalizeMessageId(rest[(brace + 1)..]);
+                    if (msgId.Length == 0)
+                        msgId = null;
                     rest = rest[..brace];
                 }
 
@@ -286,7 +355,8 @@ public static partial class AprsCodec
                 {
                     Kind = AprsInfoKind.Message,
                     MessageAddressee = addressee,
-                    MessageText = rest,
+                    // Strip CR/LF/controls so list rows stay single-line (e.g. ack95).
+                    MessageText = SanitizeMessageText(rest),
                     MessageId = msgId,
                     RawText = text
                 };
@@ -321,8 +391,8 @@ public static partial class AprsCodec
         {
             FromCallsign = frame.Source.Display,
             ToCallsign = info.MessageAddressee,
-            Body = info.MessageText,
-            MessageId = info.MessageId,
+            Body = SanitizeMessageText(info.MessageText),
+            MessageId = string.IsNullOrEmpty(info.MessageId) ? null : NormalizeMessageId(info.MessageId),
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
             DigipeaterPath = path,

@@ -18,6 +18,7 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="F1" Command="{Binding SendBeaconCommand}" />
+        <KeyBinding Gesture="F2" Command="{Binding SendCqCommand}" />
         <KeyBinding Gesture="F6"
                     Command="{Binding OpenSendMessageCommand}"
                     CommandParameter="{Binding #RootWindow}" />
@@ -109,10 +110,14 @@
                 <Button Content="Send Beacon (F1)"
                         Command="{Binding SendBeaconCommand}"
                         ToolTip.Tip="Send position beacon (F1)" />
+                <Button Content="CQ (F2)"
+                        Command="{Binding SendCqCommand}"
+                        ToolTip.Tip="{Binding CqButtonToolTip}" />
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"
-                        CommandParameter="{Binding #RootWindow}" />
+                        CommandParameter="{Binding #RootWindow}"
+                        ToolTip.Tip="Open Send Message with To prefilled from the sender" />
                 <Separator />
                 <Button Content="Cleanup…"
                         Command="{Binding OpenCleanupCommand}"
@@ -147,9 +152,10 @@
                                   IsChecked="{Binding OnlyShowDirectPackets}"
                                   ToolTip.Tip="Hide digipeated-only traffic; keep packets heard direct (empty digi path) and your local TX" />
                     </StackPanel>
-                    <TreeView ItemsSource="{Binding RootNodes}"
+                    <TreeView Classes="callsign-tree"
+                              ItemsSource="{Binding RootNodes}"
                               SelectedItem="{Binding SelectedNode}"
-                              Margin="4"
+                              Margin="4,2"
                               DoubleTapped="OnTreeDoubleTapped"
                               KeyDown="OnTreeKeyDown">
                         <TreeView.Styles>
@@ -164,28 +170,34 @@
                         <TreeView.ItemTemplate>
                             <TreeDataTemplate ItemsSource="{Binding Children}"
                                               DataType="vm:TreeNodeViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                <StackPanel Orientation="Horizontal" Spacing="2" Background="Transparent">
                                     <StackPanel.ContextMenu>
-                                        <ContextMenu>
+                                        <ContextMenu Opening="OnTreeContextMenuOpening">
+                                            <MenuItem Header="Re-send last message"
+                                                      IsVisible="{Binding CanResendLast}"
+                                                      Click="OnTreeResendOutboxClick"
+                                                      ToolTip.Tip="Open Send Message with the same To and text as the latest Outbox message" />
                                             <MenuItem Header="Delete all messages for this callsign"
                                                       Command="{Binding #RootWindow.((vm:MainViewModel)DataContext).DeleteStationNodeCommand}"
                                                       CommandParameter="{Binding}" />
                                         </ContextMenu>
                                     </StackPanel.ContextMenu>
                                     <TextBlock Text="•"
-                                               Width="10"
+                                               Width="8"
+                                               FontSize="13"
                                                FontWeight="Bold"
                                                Foreground="{Binding TitleForeground}"
                                                VerticalAlignment="Center"
                                                IsVisible="{Binding HasUnread}"
                                                ToolTip.Tip="Unread message or beacon — select this entry to clear" />
                                     <TextBlock Text="{Binding Title}"
+                                               FontSize="13"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"
                                                VerticalAlignment="Center" />
                                     <Image Source="{Binding SymbolImage}"
-                                           Width="14"
-                                           Height="14"
+                                           Width="12"
+                                           Height="12"
                                            VerticalAlignment="Center"
                                            IsVisible="{Binding HasSymbol}" />
                                 </StackPanel>
@@ -235,7 +247,7 @@
                                 CornerRadius="4">
                             <DockPanel>
                                 <Grid DockPanel.Dock="Top"
-                                      ColumnDefinitions="150,90,90,44,*,48,52"
+                                      ColumnDefinitions="150,90,90,36,22,*,40,44"
                                       Margin="6,2,6,2"
                                       Background="#222">
                                     <Button Grid.Column="0" Classes="traffic-sort" Content="Time"
@@ -250,14 +262,19 @@
                                     <Button Grid.Column="3" Classes="traffic-sort" Content="Dir"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Dir"
                                             HorizontalContentAlignment="Left" />
-                                    <Button Grid.Column="4" Classes="traffic-sort" Content="Body"
+                                    <TextBlock Grid.Column="4"
+                                               Text=""
+                                               ToolTip.Tip="Message acknowledgement"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Button Grid.Column="5" Classes="traffic-sort" Content="Body"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Body"
                                             HorizontalContentAlignment="Left" />
-                                    <Button Grid.Column="5" Classes="traffic-sort" Content="RF"
+                                    <Button Grid.Column="6" Classes="traffic-sort" Content="RF"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Direct"
                                             ToolTip.Tip="Heard direct"
                                             HorizontalContentAlignment="Center" />
-                                    <Button Grid.Column="6" Classes="traffic-sort" Content="iG"
+                                    <Button Grid.Column="7" Classes="traffic-sort" Content="iG"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="iGated"
                                             ToolTip.Tip="iGated"
                                             HorizontalContentAlignment="Center" />
@@ -266,26 +283,53 @@
                                          ItemsSource="{Binding TrafficListItems}"
                                          SelectedItem="{Binding SelectedTrafficItem}"
                                          Background="Transparent"
-                                         BorderThickness="0">
+                                         BorderThickness="0"
+                                         PointerPressed="OnTrafficListPointerPressed"
+                                         DoubleTapped="OnTrafficListDoubleTapped">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TrafficListItemViewModel">
-                                            <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0">
-                                                <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
-                                                           FontFamily="Consolas, Courier New, monospace" FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding From}" FontSize="11"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="2" Text="{Binding To}" FontSize="11"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="11"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="4" Text="{Binding Body}" FontSize="11"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="5" Text="{Binding Direct}" FontSize="11"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="6" Text="{Binding Igated}" FontSize="11"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Grid>
+                                            <!-- Transparent Border for full-row hit testing; Re-send also via ListBox right-click handler. -->
+                                            <Border Background="Transparent">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu Opening="OnTrafficListContextMenuOpening">
+                                                        <MenuItem Header="Re-send"
+                                                                  Click="OnResendOutboxClick"
+                                                                  ToolTip.Tip="Open Send Message with the same To and text" />
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <Grid ColumnDefinitions="150,90,90,36,22,*,40,44" Margin="0">
+                                                    <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
+                                                               FontFamily="Consolas, Courier New, monospace" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding From}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding To}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="4" Text="{Binding AckMark}"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="{Binding AckMarkForeground}"
+                                                               TextWrapping="NoWrap"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               ToolTip.Tip="{Binding AckToolTip}" />
+                                                    <TextBlock Grid.Column="5" Text="{Binding Body}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="6" Text="{Binding Direct}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="7" Text="{Binding Igated}" FontSize="11"
+                                                               TextWrapping="NoWrap"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
@@ -317,6 +361,17 @@
                                    FontSize="12"
                                    TextWrapping="Wrap"
                                    IsVisible="{Binding HasNoTrafficList}" />
+                        <StackPanel DockPanel.Dock="Top"
+                                    Orientation="Horizontal"
+                                    Spacing="8"
+                                    Margin="0,0,0,8"
+                                    IsVisible="{Binding HasStructuredDetail}">
+                            <Button Content="Reply"
+                                    IsEnabled="{Binding CanReply}"
+                                    Command="{Binding ReplyCommand}"
+                                    CommandParameter="{Binding #RootWindow}"
+                                    ToolTip.Tip="Open Send Message with To prefilled from the sender" />
+                        </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10">

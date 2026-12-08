@@ -66,11 +66,40 @@ public class AprsIsCallsignGuardTests
     }
 
     [Fact]
-    public void ResolveLoginCallsign_FallsBackToRfCallsign()
+    public async Task ConnectAsync_RaisesClearError_WhenPasscodeMissing()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Aprs.Callsign = "KM7DOS";
+        settings.Current.AprsIs.Passcode = "";
+        settings.Current.AprsIs.ConnectAutomatically = false;
+
+        var aprsIs = new AprsIsService(settings);
+        string? error = null;
+        aprsIs.ServerError += (_, msg) => error = msg;
+
+        await aprsIs.ConnectAsync();
+
+        Assert.Equal(ConnectionState.Disconnected, aprsIs.State);
+        Assert.Contains("passcode", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AprsIsSettings_Defaults_MatchBrandonPrefs()
+    {
+        var cfg = new AprsIsSettings();
+        Assert.False(cfg.EnableRfToIgate);
+        Assert.Equal(IgateSubmitMode.DirectOrListedDigis, cfg.IgateSubmitMode);
+        Assert.Equal("noam.aprs2.net", cfg.SelectedServer);
+        Assert.Contains("noam.aprs2.net", AprsIsSettings.DefaultServers);
+        Assert.Equal("noam.aprs2.net", AprsIsSettings.DefaultServers[0]);
+    }
+
+    [Fact]
+    public void ResolveLoginCallsign_FallsBackToRfBasePlusTen()
     {
         var cfg = new AprsIsSettings { LoginCallsign = "" };
-        Assert.Equal("KM7DOS", cfg.ResolveLoginCallsign("KM7DOS"));
-        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("km7dos-10"));
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("KM7DOS"));
+        Assert.Equal("KM7DOS-10", cfg.ResolveLoginCallsign("km7dos-7"));
     }
 
     [Fact]
