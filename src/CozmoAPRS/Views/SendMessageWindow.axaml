@@ -5,9 +5,10 @@
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
-        Width="520" Height="380"
+        Width="520" Height="280"
         WindowStartupLocation="CenterOwner"
-        CanResize="False">
+        CanResize="False"
+        SizeToContent="Height">
 
     <DockPanel Margin="16">
         <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,16,0,0">
@@ -56,11 +57,14 @@
                              PlaceholderText="Callsign" />
 
             <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,8,0,0" />
+            <!-- APRS body max ~67 chars — single-line field, not a tall multi-line editor. -->
             <TextBox x:Name="BodyBox"
                      Text="{Binding Body}"
-                     AcceptsReturn="True"
-                     Height="140"
-                     TextWrapping="Wrap"
+                     AcceptsReturn="False"
+                     MinHeight="32"
+                     MaxHeight="36"
+                     Height="32"
+                     TextWrapping="NoWrap"
                      MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}" />
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0"
