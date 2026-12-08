@@ -447,10 +447,7 @@ public partial class MainViewModel : ViewModelBase
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
             "cq" =>
-                CqMessages()
-                    .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
-                    .Select(TrafficListItemViewModel.FromMessage)
-                    .ToList(),
+                CollectCqTrafficRows(onlyDirect),
             "beacon-call" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Beacons
                     .Where(b => string.Equals(b.Callsign, node.Callsign, StringComparison.OrdinalIgnoreCase))
@@ -464,6 +461,33 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>True when the APRS message is addressed to the CQ broadcast addressee.</summary>
     public static bool IsCqMessage(AprsMessage m) =>
         string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when a beacon's comment/body text contains <c>CQ</c> — also listed under the CQ tree
+    /// (in addition to Beacons).
+    /// </summary>
+    public static bool IsCqBeacon(AprsBeacon beacon) =>
+        beacon.MentionsCq ||
+        TextContainsCq(AprsPacketDetail.ExtractBeaconComment(beacon));
+
+    /// <summary>Case-insensitive substring match for <c>CQ</c> in free text.</summary>
+    public static bool TextContainsCq(string? text) =>
+        !string.IsNullOrWhiteSpace(text) &&
+        text.Contains("CQ", StringComparison.OrdinalIgnoreCase);
+
+    private List<TrafficListItemViewModel> CollectCqTrafficRows(bool onlyDirect)
+    {
+        var rows = new List<TrafficListItemViewModel>();
+        rows.AddRange(
+            CqMessages()
+                .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
+                .Select(TrafficListItemViewModel.FromMessage));
+        rows.AddRange(
+            CqBeacons()
+                .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
+                .Select(TrafficListItemViewModel.FromBeacon));
+        return rows;
+    }
 
     /// <summary>
     /// Inbox conversation under peer <paramref name="other"/>: direct-to-me from that peer,
@@ -1205,6 +1229,19 @@ public partial class MainViewModel : ViewModelBase
         UpsertBeaconFolderNode(call, beacons);
         MarkUnread(stableKey);
         RefreshSymbolsForCallsign(call);
+
+        // Beacons with CQ in the comment also live under the CQ root (same as To=CQ messages).
+        if (IsCqBeacon(beacon))
+        {
+            RefreshCqRoot();
+            if (!beacon.IsOutgoing)
+            {
+                MarkUnread(_cqRoot.StableKey);
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
+        }
+
         UpsertTrafficListRow(TrafficListItemViewModel.FromBeacon(beacon));
     }
 
@@ -1280,6 +1317,8 @@ public partial class MainViewModel : ViewModelBase
         var call = beacon.Callsign.ToUpperInvariant();
         UpsertBeaconFolderNode(call, BeaconMessages(call).ToList());
         RefreshSymbolsForCallsign(call);
+        if (IsCqBeacon(beacon))
+            RefreshCqRoot();
         RemoveTrafficListPayload(beacon);
     }
 
@@ -1320,6 +1359,9 @@ public partial class MainViewModel : ViewModelBase
     private IEnumerable<AprsMessage> CqMessages() =>
         _services.Messages.Messages.Where(IsCqMessage);
 
+    private IEnumerable<AprsBeacon> CqBeacons() =>
+        _services.Messages.Beacons.Where(IsCqBeacon);
+
     private IEnumerable<AprsBeacon> BeaconMessages(string callsign) =>
         _services.Messages.Beacons
             .Where(b => string.Equals(b.Callsign, callsign, StringComparison.OrdinalIgnoreCase))
@@ -1327,12 +1369,18 @@ public partial class MainViewModel : ViewModelBase
 
     private void RefreshCqRoot()
     {
-        var ordered = CqMessages()
-            .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect))
+        var onlyDirect = OnlyShowDirectPackets;
+        var cqMessages = CqMessages()
+            .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .OrderBy(m => m.TimestampUtc)
             .ToList();
+        var cqBeacons = CqBeacons()
+            .Where(b => PassesDirectPacketFilter(onlyDirect, b.IsOutgoing, b.HeardDirect))
+            .OrderBy(b => b.TimestampUtc)
+            .ToList();
+        var count = cqMessages.Count + cqBeacons.Count;
 
-        if (ordered.Count == 0)
+        if (count == 0)
         {
             _unreadKeys.Remove(_cqRoot.StableKey);
             _cqRoot.Title = "CQ";
@@ -1348,9 +1396,11 @@ public partial class MainViewModel : ViewModelBase
             return;
         }
 
-        _cqRoot.Title = $"CQ  ({ordered.Count})";
-        _cqRoot.Detail = BuildThreadDetail(ordered);
-        _cqRoot.Highlight = ResolveMessageHighlight(ordered);
+        _cqRoot.Title = $"CQ  ({count})";
+        _cqRoot.Detail = BuildCqSectionDetail(cqMessages, cqBeacons);
+        _cqRoot.Highlight = cqMessages.Count > 0
+            ? ResolveMessageHighlight(cqMessages)
+            : ResolveBeaconHighlight(cqBeacons);
         _cqRoot.HasUnread = _unreadKeys.Contains(_cqRoot.StableKey);
     }
 
@@ -1622,6 +1672,8 @@ public partial class MainViewModel : ViewModelBase
                 string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
             ("cq", AprsMessage m) =>
                 IsCqMessage(m),
+            ("cq", AprsBeacon b) =>
+                IsCqBeacon(b),
             ("beacon-call", AprsBeacon b) when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 string.Equals(b.Callsign, node.Callsign, StringComparison.OrdinalIgnoreCase),
             _ => false
@@ -1860,6 +1912,37 @@ public partial class MainViewModel : ViewModelBase
             sb.AppendLine(msg.Body);
             sb.AppendLine();
         }
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string BuildCqSectionDetail(
+        IReadOnlyList<AprsMessage> messages,
+        IReadOnlyList<AprsBeacon> beacons)
+    {
+        var sb = new StringBuilder();
+        foreach (var item in messages.Cast<object>().Concat(beacons)
+                     .OrderBy(o => o switch
+                     {
+                         AprsMessage m => m.TimestampUtc,
+                         AprsBeacon b => b.TimestampUtc,
+                         _ => DateTimeOffset.MinValue
+                     }))
+        {
+            switch (item)
+            {
+                case AprsMessage msg:
+                    sb.AppendLine($"[{msg.TimestampDisplay}] {msg.FromCallsign} → {msg.ToCallsign}");
+                    sb.AppendLine(msg.Body);
+                    sb.AppendLine();
+                    break;
+                case AprsBeacon beacon:
+                    sb.AppendLine($"[{beacon.TimestampDisplay}] {beacon.Callsign} (beacon)");
+                    sb.AppendLine(beacon.Summary);
+                    sb.AppendLine();
+                    break;
+            }
+        }
+
         return sb.ToString().TrimEnd();
     }
 

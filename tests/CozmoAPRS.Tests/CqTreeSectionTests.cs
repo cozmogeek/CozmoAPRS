@@ -86,6 +86,81 @@ public class CqTreeSectionTests
     }
 
     [Fact]
+    public void BeaconsWithCqInComment_AlsoAppearUnderCqRoot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-cq-beacon-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                DigipeatedBackfillCompleted = true,
+                HistoryLines =
+                [
+                    new HistoryLineEntry { Text = "seed", TimestampUtc = DateTimeOffset.Parse("2026-12-07T11:00:00Z") }
+                ],
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "W1AW",
+                        ToCallsign = "CQ",
+                        Body = "Hello CQ @ FN31",
+                        IsOutgoing = false,
+                        HeardDirect = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+                    }
+                ],
+                Beacons =
+                [
+                    new AprsBeacon
+                    {
+                        Callsign = "K9JKM",
+                        Comment = "CQ ISS from EN61",
+                        Location = "4903.50N/07201.75W-",
+                        HeardDirect = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:05:00Z")
+                    },
+                    new AprsBeacon
+                    {
+                        Callsign = "N0CAL",
+                        Comment = "Home QTH",
+                        HeardDirect = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:06:00Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var tnc = new KissTncService(settings);
+            var aprsIs = new AprsIsService(settings);
+            var messages = new MessageService(settings, tnc, aprsIs, store);
+            var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
+
+            Assert.True(MainViewModel.IsCqBeacon(messages.Beacons.First(b => b.Callsign == "K9JKM")));
+            Assert.False(MainViewModel.IsCqBeacon(messages.Beacons.First(b => b.Callsign == "N0CAL")));
+
+            var cq = vm.RootNodes.Single(n => n.NodeKind == "cq");
+            Assert.Equal("CQ  (2)", cq.Title); // 1 To=CQ message + 1 CQ beacon
+
+            vm.SelectedNode = cq;
+            Assert.Equal(2, vm.TrafficListItems.Count);
+            Assert.Contains(vm.TrafficListItems, r => r.Payload is AprsMessage { ToCallsign: "CQ" });
+            Assert.Contains(vm.TrafficListItems, r => r.Payload is AprsBeacon { Callsign: "K9JKM" });
+
+            // Still listed under Beacons as well.
+            var beacons = vm.RootNodes.First(n => n.Title == "Beacons");
+            Assert.Contains(beacons.Children, c => c.Callsign == "K9JKM");
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void UpsertCq_IncrementsRootCount_WithoutOutboxChild()
     {
         var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-cq-upsert-" + Guid.NewGuid() + ".json");

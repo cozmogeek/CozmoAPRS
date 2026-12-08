@@ -692,11 +692,15 @@ public sealed class MessageService
         return count;
     }
 
-    /// <summary>Delete every message addressed to CQ (dedicated CQ tree section).</summary>
+    /// <summary>
+    /// Delete CQ-section traffic: messages addressed to CQ, plus beacons whose comment
+    /// contains <c>CQ</c> (they also appear under the CQ tree).
+    /// </summary>
     public int DeleteCqMessages()
     {
         var count = RemoveMessages(m =>
             string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase));
+        count += RemoveBeacons(b => b.MentionsCq);
         if (count > 0)
         {
             RebuildHistoryLines();
