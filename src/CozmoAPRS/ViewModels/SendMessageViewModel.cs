@@ -65,13 +65,21 @@ public partial class SendMessageViewModel : ViewModelBase
         foreach (var c in settings.Current.RecentCallsigns)
             RecentCallsigns.Add(c);
         if (!string.IsNullOrWhiteSpace(prefillTo))
-            ToCallsign = prefillTo.Trim().ToUpperInvariant();
+            ToCallsign = AprsCodec.ClampAddresseeInput(prefillTo);
         if (!string.IsNullOrWhiteSpace(prefillBody))
             Body = AprsCodec.SanitizeMessageText(prefillBody);
 
         var grid = AprsSettings.NormalizeGridsquare(settings.Current.Aprs.Gridsquare);
         CanInsertGridSquare = !string.IsNullOrWhiteSpace(grid) && AprsSettings.IsValidGridsquare(grid);
         GridSquareButtonLabel = CanInsertGridSquare ? grid : "Grid";
+    }
+
+    partial void OnToCallsignChanged(string value)
+    {
+        var clamped = AprsCodec.ClampAddresseeInput(value);
+        if (string.Equals(value, clamped, StringComparison.Ordinal))
+            return;
+        ToCallsign = clamped;
     }
 
     partial void OnBodyChanged(string value)
@@ -129,6 +137,7 @@ public partial class SendMessageViewModel : ViewModelBase
             return false;
         }
 
+        ToCallsign = AprsCodec.ClampAddresseeInput(ToCallsign);
         if (string.IsNullOrWhiteSpace(ToCallsign))
         {
             Error = "To callsign is required.";

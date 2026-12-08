@@ -51,10 +51,13 @@
 
         <StackPanel Spacing="10">
             <TextBlock Text="To" FontWeight="SemiBold" />
+            <!-- APRS message addressee is 9 chars (callsign + optional -SSID). -->
             <AutoCompleteBox ItemsSource="{Binding RecentCallsigns}"
                              Text="{Binding ToCallsign}"
                              FilterMode="ContainsOrdinal"
-                             PlaceholderText="Callsign" />
+                             MaxLength="{x:Static protocol:AprsCodec.MessageAddresseeWidth}"
+                             PlaceholderText="Callsign"
+                             ToolTip.Tip="APRS To addressee: up to 9 characters (callsign or callsign-SSID)." />
 
             <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,8,0,0" />
             <!-- APRS body max ~67 chars — single-line field, not a tall multi-line editor. -->

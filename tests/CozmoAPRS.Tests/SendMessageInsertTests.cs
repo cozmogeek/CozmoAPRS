@@ -70,4 +70,24 @@ public class SendMessageInsertTests
         Assert.False(vm.CanInsertGridSquare);
         Assert.Equal("Grid", vm.GridSquareButtonLabel);
     }
+
+    [Fact]
+    public void ToCallsign_ClampsToNineCharAddresseeIncludingSsid()
+    {
+        Assert.Equal(9, AprsCodec.MessageAddresseeWidth);
+        Assert.Equal("KM7DOS-10", AprsCodec.ClampAddresseeInput("km7dos-10"));
+        Assert.Equal("ABCDEFGHI", AprsCodec.ClampAddresseeInput("abcdefghij"));
+        Assert.Equal("N0CALL-15", AprsCodec.ClampAddresseeInput("n0call-15-extra"));
+
+        var settings = TestSettings.Create();
+        settings.Current.Aprs.Callsign = "N0CALL";
+        var store = new MessageStoreService(
+            Path.Combine(Path.GetTempPath(), "cozmoaprs-send-to-" + Guid.NewGuid() + ".json"));
+        var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+        var vm = new SendMessageViewModel(settings, messages, prefillTo: "TOOLONGCALL");
+        Assert.Equal("TOOLONGCA", vm.ToCallsign);
+
+        vm.ToCallsign = "w1aw-7xxxxx";
+        Assert.Equal("W1AW-7XXX", vm.ToCallsign); // 9-char addressee field
+    }
 }

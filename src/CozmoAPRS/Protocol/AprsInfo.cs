@@ -176,6 +176,13 @@ public static partial class AprsCodec
         return sb.ToString().PadRight(MessageAddresseeWidth);
     }
 
+    /// <summary>
+    /// UI/input form of an APRS message addressee: uppercase A–Z/0–9/- only, max
+    /// <see cref="MessageAddresseeWidth"/> (9) including SSID — no space padding.
+    /// </summary>
+    public static string ClampAddresseeInput(string? addressee) =>
+        NormalizeAddressee(addressee ?? string.Empty).TrimEnd();
+
     public static string SanitizeMessageText(string? body)
     {
         if (string.IsNullOrEmpty(body))
