@@ -528,8 +528,8 @@ public sealed class MessageService
     }
 
     /// <summary>
-    /// Delete Direct Inbox messages from <paramref name="otherCallsign"/> addressed to us.
-    /// Own Sent stay in Outbox and are not removed here.
+    /// Delete an Inbox peer conversation: inbound from <paramref name="otherCallsign"/> to us
+    /// and our outgoing replies to that peer.
     /// </summary>
     public int DeleteDirectConversation(string otherCallsign)
     {
@@ -537,14 +537,25 @@ public sealed class MessageService
         otherCallsign = otherCallsign.Trim().ToUpperInvariant();
         var count = RemoveMessages(m =>
         {
-            if (m.IsOutgoing)
+            if (string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase))
                 return false;
-            if (string.IsNullOrEmpty(myCall))
-                return CallsignsMatch(m.FromCallsign, otherCallsign);
 
-            return CallsignsMatch(m.ToCallsign, myCall) &&
-                   CallsignsMatch(m.FromCallsign, otherCallsign) &&
-                   !CallsignsMatch(m.FromCallsign, myCall);
+            // Our replies to this peer.
+            if (m.IsOutgoing && CallsignsMatch(m.ToCallsign, otherCallsign))
+                return true;
+
+            // Inbound Direct-to-me from this peer.
+            if (!m.IsOutgoing)
+            {
+                if (string.IsNullOrEmpty(myCall))
+                    return CallsignsMatch(m.FromCallsign, otherCallsign);
+
+                return CallsignsMatch(m.ToCallsign, myCall) &&
+                       CallsignsMatch(m.FromCallsign, otherCallsign) &&
+                       !CallsignsMatch(m.FromCallsign, myCall);
+            }
+
+            return false;
         });
         if (count > 0)
         {

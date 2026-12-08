@@ -117,8 +117,12 @@ public class OutboxResendTests
             var directW1aw = direct.Children.Single(c => c.Callsign == "W1AW");
             Assert.False(directW1aw.CanResendLast);
             vm.SelectedNode = directW1aw;
-            var rxRow = vm.TrafficListItems.Single();
+            // Inbox peer folder includes inbound + our replies; only TX rows are re-sendable.
+            Assert.True(vm.TrafficListItems.Count >= 2);
+            var rxRow = vm.TrafficListItems.Single(r => !r.IsOutgoingMessage);
             Assert.False(vm.CanResendOutboxMessage(rxRow));
+            var inboxTx = vm.TrafficListItems.Single(r => r.IsOutgoingMessage);
+            Assert.True(vm.CanResendOutboxMessage(inboxTx));
         }
         finally
         {

@@ -411,6 +411,8 @@ public partial class MainViewModel : ViewModelBase
             "thread" =>
                 _services.Messages.Messages
                     .Where(m => !m.IsOutgoing &&
+                                !IsCqMessage(m) &&
+                                !InvolvesOwnCallsign(m, myCall) &&
                                 string.Equals(
                                     AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                                     node.Callsign ?? ThreadKeyFromStable(node.StableKey),
@@ -445,27 +447,42 @@ public partial class MainViewModel : ViewModelBase
         string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Direct Inbox conversation = messages addressed to us from <paramref name="other"/> only.
-    /// Own TX belongs in Outbox; RF echoes of our own packets stay in overheard Messages.
+    /// Inbox conversation under peer <paramref name="other"/>: direct-to-me from that peer,
+    /// plus our local replies (outgoing To=other). Digipeated echoes of our own TX are excluded.
     /// </summary>
     private static bool IsDirectConversationMessage(AprsMessage m, string myCall, string other)
     {
-        if (string.IsNullOrEmpty(myCall) || m.IsOutgoing)
+        if (string.IsNullOrEmpty(myCall) || string.IsNullOrEmpty(other) || IsCqMessage(m))
             return false;
-        // Never treat our own station as the Direct Inbox peer (digipeated echoes of own TX).
-        if (string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
-            return false;
-        return string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase);
+
+        // Inbound: peer → me (never treat our own station as the peer).
+        if (!m.IsOutgoing &&
+            string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(m.FromCallsign, other, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Our reply to that peer (local TX only).
+        if (m.IsOutgoing &&
+            string.Equals(m.ToCallsign, other, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
     }
 
-    /// <summary>True when a message belongs under Direct Inbox (addressed to us, not our own TX/echo).</summary>
+    /// <summary>True when a message is inbound Direct-to-me (creates/keeps an Inbox peer folder).</summary>
     private static bool IsDirectInboxMessage(AprsMessage m, string myCall) =>
         !string.IsNullOrEmpty(myCall) &&
         !m.IsOutgoing &&
         !IsCqMessage(m) &&
         !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) &&
         string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when From or To is our configured callsign (Messages must not list these).</summary>
+    public static bool InvolvesOwnCallsign(AprsMessage m, string myCall) =>
+        !string.IsNullOrEmpty(myCall) &&
+        (string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(m.ToCallsign, myCall, StringComparison.OrdinalIgnoreCase));
 
     private static string ThreadKeyFromStable(string stableKey) =>
         stableKey.StartsWith("thread|", StringComparison.Ordinal)
@@ -1076,7 +1093,7 @@ public partial class MainViewModel : ViewModelBase
         }
         else if (message.IsOutgoing)
         {
-            // Own Sent → Outbox only (never Direct Inbox). No unread bullet for local TX.
+            // Own Sent → Outbox. Replies to an Inbox peer also refresh that peer folder.
             var to = message.ToCallsign.ToUpperInvariant();
             UpsertMessageFolderNode(
                 _outboxRoot,
@@ -1086,6 +1103,18 @@ public partial class MainViewModel : ViewModelBase
                 callsign: to,
                 messages: OutboxMessages(to),
                 symbolCallsign: to);
+
+            if (HasInboxPeer(myCall, to))
+            {
+                UpsertMessageFolderNode(
+                    _directInbox,
+                    nodeKind: "direct",
+                    displayKey: to,
+                    stableKey: $"direct|{to}",
+                    callsign: to,
+                    messages: DirectConversationMessages(myCall, to),
+                    symbolCallsign: to);
+            }
         }
         else if (IsDirectInboxMessage(message, myCall))
         {
@@ -1103,9 +1132,9 @@ public partial class MainViewModel : ViewModelBase
             if (_inboundBeepEnabled)
                 DirectInboxBeep.Play();
         }
-        else
+        else if (!InvolvesOwnCallsign(message, myCall))
         {
-            // Overheard (incl. RF echoes of our own TX) → Messages tree.
+            // Overheard third-party traffic only — never our own callsign under Messages.
             var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
             var threadMessages = ThreadMessages(threadKey).ToList();
             var symbolCall = threadMessages
@@ -1161,6 +1190,20 @@ public partial class MainViewModel : ViewModelBase
                 callsign: to,
                 messages: OutboxMessages(to),
                 symbolCallsign: to);
+
+            if (HasInboxPeer(myCall, to) ||
+                _directInbox.Children.Any(c =>
+                    string.Equals(c.Callsign, to, StringComparison.OrdinalIgnoreCase)))
+            {
+                UpsertMessageFolderNode(
+                    _directInbox,
+                    nodeKind: "direct",
+                    displayKey: to,
+                    stableKey: $"direct|{to}",
+                    callsign: to,
+                    messages: DirectConversationMessages(myCall, to),
+                    symbolCallsign: to);
+            }
         }
         else if (IsDirectInboxMessage(message, myCall))
         {
@@ -1174,7 +1217,7 @@ public partial class MainViewModel : ViewModelBase
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
         }
-        else
+        else if (!InvolvesOwnCallsign(message, myCall))
         {
             var threadKey = AprsMessage.ThreadKey(message.FromCallsign, message.ToCallsign);
             var threadMessages = ThreadMessages(threadKey).ToList();
@@ -1208,10 +1251,19 @@ public partial class MainViewModel : ViewModelBase
             .Where(m => IsDirectConversationMessage(m, myCall, other))
             .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
 
+    /// <summary>True when Inbox already has (or should have) a peer folder from inbound Direct-to-me.</summary>
+    private bool HasInboxPeer(string myCall, string peerCallsign) =>
+        _services.Messages.Messages.Any(m =>
+            IsDirectInboxMessage(m, myCall) &&
+            string.Equals(m.FromCallsign, peerCallsign, StringComparison.OrdinalIgnoreCase));
+
     private IEnumerable<AprsMessage> ThreadMessages(string threadKey) =>
         _services.Messages.Messages
             .Where(m => !m.IsOutgoing &&
                         !IsCqMessage(m) &&
+                        !InvolvesOwnCallsign(
+                            m,
+                            _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty) &&
                         string.Equals(
                             AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                             threadKey,
@@ -1518,6 +1570,7 @@ public partial class MainViewModel : ViewModelBase
             ("thread", AprsMessage m) =>
                 !m.IsOutgoing &&
                 !IsCqMessage(m) &&
+                !InvolvesOwnCallsign(m, myCall) &&
                 string.Equals(
                     AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign),
                     node.Callsign ?? ThreadKeyFromStable(node.StableKey),
@@ -1597,35 +1650,39 @@ public partial class MainViewModel : ViewModelBase
 
         var onlyDirect = OnlyShowDirectPackets;
 
-        var direct = _services.Messages.Messages
+        // Inbox peers come from inbound Direct-to-me; folder lists inbound + our replies.
+        var inboxPeers = _services.Messages.Messages
             .Where(m => IsDirectInboxMessage(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
-            .GroupBy(m => m.FromCallsign.ToUpperInvariant())
-            .OrderBy(g => g.Key);
+            .Select(m => m.FromCallsign.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in direct)
+        foreach (var peer in inboxPeers)
         {
-            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
+            var ordered = DirectConversationMessages(myCall, peer)
+                .OrderBy(m => m.TimestampUtc)
+                .ToList();
             if (ordered.Count == 0)
                 continue;
-            var key = $"direct|{group.Key}";
+            var key = $"direct|{peer}";
             _directInbox.Children.Add(new TreeNodeViewModel
             {
-                Title = $"{group.Key}  ({ordered.Count})",
+                Title = $"{peer}  ({ordered.Count})",
                 NodeKind = "direct",
-                Callsign = group.Key,
+                Callsign = peer,
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
                 Highlight = ResolveMessageHighlight(ordered),
-                SymbolImage = ResolveSymbolImage(group.Key),
+                SymbolImage = ResolveSymbolImage(peer),
                 HasUnread = _unreadKeys.Contains(key)
             });
         }
 
-        // Overheard Messages: not Direct Inbox, not Outbox/Sent, not CQ.
+        // Overheard Messages: third-party only — never our own callsign, CQ, or Outbox/Sent.
         var overheard = _services.Messages.Messages
-            .Where(m => !m.IsOutgoing && !IsDirectInboxMessage(m, myCall) && !IsCqMessage(m))
+            .Where(m => !m.IsOutgoing && !IsCqMessage(m) && !InvolvesOwnCallsign(m, myCall))
             .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
             .GroupBy(m => AprsMessage.ThreadKey(m.FromCallsign, m.ToCallsign))
             .OrderBy(g => g.Key);
