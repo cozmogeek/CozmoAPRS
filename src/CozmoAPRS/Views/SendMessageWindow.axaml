@@ -5,7 +5,7 @@
         x:Class="CozmoAPRS.Views.SendMessageWindow"
         x:DataType="vm:SendMessageViewModel"
         Title="Send Message"
-        Width="480" Height="360"
+        Width="520" Height="380"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
 
@@ -15,10 +15,37 @@
                        Foreground="#F87171"
                        TextWrapping="Wrap"
                        IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Send" Width="90" Click="OnSendClick" />
-                <Button Content="Cancel" Width="90" Click="OnCancelClick" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            VerticalAlignment="Center">
+                    <Button Content="{Binding GridSquareButtonLabel}"
+                            MinWidth="56"
+                            IsEnabled="{Binding CanInsertGridSquare}"
+                            Click="OnInsertGridClick"
+                            ToolTip.Tip="Insert your configured gridsquare at the caret" />
+                    <Button Content="599"
+                            MinWidth="48"
+                            Click="OnInsert599Click"
+                            ToolTip.Tip="Insert 599 at the caret" />
+                    <Button Content="QSL"
+                            MinWidth="48"
+                            Click="OnInsertQslClick"
+                            ToolTip.Tip="Insert QSL at the caret" />
+                    <Button Content="73"
+                            MinWidth="48"
+                            Click="OnInsert73Click"
+                            ToolTip.Tip="Insert 73 at the caret" />
+                </StackPanel>
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            HorizontalAlignment="Right">
+                    <Button Content="Send" Width="90" Click="OnSendClick" />
+                    <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+                </StackPanel>
+            </Grid>
         </StackPanel>
 
         <StackPanel Spacing="10">
@@ -29,7 +56,8 @@
                              PlaceholderText="Callsign" />
 
             <TextBlock Text="Message" FontWeight="SemiBold" Margin="0,8,0,0" />
-            <TextBox Text="{Binding Body}"
+            <TextBox x:Name="BodyBox"
+                     Text="{Binding Body}"
                      AcceptsReturn="True"
                      Height="140"
                      TextWrapping="Wrap"
