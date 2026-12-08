@@ -159,6 +159,11 @@
                           Margin="0,8,0,0"
                           ToolTip.Tip="When enabled, reply once with APRS ackNNNN (same ID) to each Inbox message that includes a message ID. Requires TNC connected. Never acks received ack/rej packets." />
 
+                <CheckBox Content="Show ACK messages in Inbox/Outbox"
+                          IsChecked="{Binding ShowAckMessagesInTraffic}"
+                          Margin="0,8,0,0"
+                          ToolTip.Tip="When unchecked (default), ack/rej packets stay in the store so Sent checkmarks still work, but rows are hidden from Inbox and Outbox lists." />
+
                 <TextBlock Text="Retry settings" FontWeight="SemiBold" Margin="0,12,0,0" />
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Max Retry Count" VerticalAlignment="Center" />

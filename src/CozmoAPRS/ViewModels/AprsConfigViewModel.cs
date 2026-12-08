@@ -55,6 +55,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     private bool _sendMessageAcknowledgements = true;
 
     [ObservableProperty]
+    private bool _showAckMessagesInTraffic;
+
+    [ObservableProperty]
     private int _retryCount = 3;
 
     [ObservableProperty]
@@ -133,6 +136,7 @@ public partial class AprsConfigViewModel : ViewModelBase
 
         PathInput = aprs.SelectedPath;
         SendMessageAcknowledgements = aprs.SendMessageAcknowledgements;
+        ShowAckMessagesInTraffic = aprs.ShowAckMessagesInTraffic;
         RetryCount = aprs.RetryCount;
         RetryDelaySeconds = aprs.RetryDelaySeconds;
         SavedPaths.Clear();
@@ -267,6 +271,7 @@ public partial class AprsConfigViewModel : ViewModelBase
         aprs.BeaconComment = string.IsNullOrWhiteSpace(comment) ? "CozmoAPRS" : comment;
         aprs.SelectedPath = path;
         aprs.SendMessageAcknowledgements = SendMessageAcknowledgements;
+        aprs.ShowAckMessagesInTraffic = ShowAckMessagesInTraffic;
         aprs.RetryCount = RetryCount;
         aprs.RetryDelaySeconds = RetryDelaySeconds;
         aprs.SavedPaths = new ObservableCollection<string>(SavedPaths);

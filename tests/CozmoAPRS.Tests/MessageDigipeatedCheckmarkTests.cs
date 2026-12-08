@@ -190,6 +190,7 @@ public class MessageDigipeatedCheckmarkTests
 
             var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
+            settings.Current.Aprs.ShowAckMessagesInTraffic = true; // opt-in to see ACK TX rows
             var tnc = new KissTncService(settings);
             var aprsIs = new AprsIsService(settings);
             var messages = new MessageService(settings, tnc, aprsIs, store);

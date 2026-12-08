@@ -50,6 +50,13 @@ public sealed class AprsSettings
 
     public string SelectedPath { get; set; } = "ARISS,DP0SNX";
     public bool SendMessageAcknowledgements { get; set; } = true;
+
+    /// <summary>
+    /// When false (default), <c>ack</c>/<c>rej</c> rows stay in the store for checkmarks
+    /// but are hidden from Inbox/Outbox traffic grids.
+    /// </summary>
+    public bool ShowAckMessagesInTraffic { get; set; }
+
     public int RetryCount { get; set; } = 3;
     public int RetryDelaySeconds { get; set; } = 15;
 

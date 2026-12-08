@@ -280,11 +280,19 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>
     /// Inbox conversation filter: same as direct-only, but always keep <c>ack</c>/<c>rej</c>
-    /// so a Sent ✓ is never orphaned without its matching ACK row.
+    /// so a Sent ✓ is never orphaned without its matching ACK row (visibility of those rows
+    /// is controlled separately by <see cref="PassesAckVisibilityFilter"/>).
     /// </summary>
     public static bool PassesInboxConversationFilter(bool onlyShowDirect, AprsMessage m) =>
         PassesDirectPacketFilter(onlyShowDirect, m.IsOutgoing, m.HeardDirect) ||
         AprsCodec.IsAckOrRejectBody(m.Body);
+
+    /// <summary>
+    /// When <paramref name="showAckMessages"/> is false, hide <c>ack</c>/<c>rej</c> rows from
+    /// Inbox/Outbox grids. Store + Digipeated/Acknowledged checkmarks are unaffected.
+    /// </summary>
+    public static bool PassesAckVisibilityFilter(bool showAckMessages, AprsMessage m) =>
+        showAckMessages || !AprsCodec.IsAckOrRejectBody(m.Body);
 
     partial void OnSelectedNodeChanged(TreeNodeViewModel? value)
     {
@@ -408,12 +416,14 @@ public partial class MainViewModel : ViewModelBase
     {
         var myCall = _services.Settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
         var onlyDirect = OnlyShowDirectPackets;
+        var showAcks = _services.Settings.Current.Aprs.ShowAckMessagesInTraffic;
         return node.NodeKind switch
         {
             "direct" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Messages
                     .Where(m => IsDirectConversationMessage(m, myCall, node.Callsign!))
                     .Where(m => PassesInboxConversationFilter(onlyDirect, m))
+                    .Where(m => PassesAckVisibilityFilter(showAcks, m))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
             "thread" =>
@@ -433,6 +443,7 @@ public partial class MainViewModel : ViewModelBase
                     .Where(m => m.IsOutgoing &&
                                 !IsCqMessage(m) &&
                                 string.Equals(m.ToCallsign, node.Callsign, StringComparison.OrdinalIgnoreCase))
+                    .Where(m => PassesAckVisibilityFilter(showAcks, m))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
             "cq" =>
@@ -1136,9 +1147,14 @@ public partial class MainViewModel : ViewModelBase
                 callsign: other,
                 messages: DirectConversationMessages(myCall, other),
                 symbolCallsign: other);
-            MarkUnread(stableKey);
-            if (_inboundBeepEnabled)
-                DirectInboxBeep.Play();
+            // Hidden ACK rows still update Sent ✓ via MessageService; no unread/beep noise.
+            if (PassesAckVisibilityFilter(
+                    _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, message))
+            {
+                MarkUnread(stableKey);
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
         }
         else if (!InvolvesOwnCallsign(message, myCall))
         {
@@ -1161,7 +1177,20 @@ public partial class MainViewModel : ViewModelBase
             MarkUnread(stableKey);
         }
 
-        UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
+        // Inbox/Outbox grids honor ShowAckMessagesInTraffic; store still holds the row.
+        if (ShouldShowMessageInOpenTrafficList(message))
+            UpsertTrafficListRow(TrafficListItemViewModel.FromMessage(message));
+    }
+
+    /// <summary>
+    /// Hidden ACK rows must not appear in an open Inbox/Outbox list; other tree nodes unchanged.
+    /// </summary>
+    private bool ShouldShowMessageInOpenTrafficList(AprsMessage message)
+    {
+        if (PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, message))
+            return true;
+        return SelectedNode is not { NodeKind: "direct" or "outbox-call" };
     }
 
     private void UpsertBeacon(AprsBeacon beacon)
@@ -1257,7 +1286,9 @@ public partial class MainViewModel : ViewModelBase
     private IEnumerable<AprsMessage> DirectConversationMessages(string myCall, string other) =>
         _services.Messages.Messages
             .Where(m => IsDirectConversationMessage(m, myCall, other))
-            .Where(m => PassesInboxConversationFilter(OnlyShowDirectPackets, m));
+            .Where(m => PassesInboxConversationFilter(OnlyShowDirectPackets, m))
+            .Where(m => PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, m));
 
     /// <summary>True when Inbox already has (or should have) a peer folder from inbound Direct-to-me.</summary>
     private bool HasInboxPeer(string myCall, string peerCallsign) =>
@@ -1282,7 +1313,9 @@ public partial class MainViewModel : ViewModelBase
         _services.Messages.Messages
             .Where(m => m.IsOutgoing &&
                         !IsCqMessage(m) &&
-                        string.Equals(m.ToCallsign, toCallsign, StringComparison.OrdinalIgnoreCase));
+                        string.Equals(m.ToCallsign, toCallsign, StringComparison.OrdinalIgnoreCase))
+            .Where(m => PassesAckVisibilityFilter(
+                _services.Settings.Current.Aprs.ShowAckMessagesInTraffic, m));
 
     private IEnumerable<AprsMessage> CqMessages() =>
         _services.Messages.Messages.Where(IsCqMessage);
@@ -1743,24 +1776,27 @@ public partial class MainViewModel : ViewModelBase
             });
         }
 
-        var outbox = _services.Messages.Messages
+        var outboxPeers = _services.Messages.Messages
             .Where(m => m.IsOutgoing && !IsCqMessage(m))
-            .GroupBy(m => m.ToCallsign.ToUpperInvariant())
-            .OrderBy(g => g.Key);
+            .Select(m => m.ToCallsign.ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in outbox)
+        foreach (var peer in outboxPeers)
         {
-            var ordered = group.OrderBy(m => m.TimestampUtc).ToList();
-            var key = $"outbox-call|{group.Key}";
+            var ordered = OutboxMessages(peer).OrderBy(m => m.TimestampUtc).ToList();
+            if (ordered.Count == 0)
+                continue;
+            var key = $"outbox-call|{peer}";
             _outboxRoot.Children.Add(new TreeNodeViewModel
             {
-                Title = $"{group.Key}  ({ordered.Count})",
+                Title = $"{peer}  ({ordered.Count})",
                 NodeKind = "outbox-call",
-                Callsign = group.Key,
+                Callsign = peer,
                 StableKey = key,
                 IsExpanded = false,
                 Detail = BuildThreadDetail(ordered),
-                SymbolImage = ResolveSymbolImage(group.Key)
+                SymbolImage = ResolveSymbolImage(peer)
             });
         }
 
