@@ -10,7 +10,7 @@ public sealed class AprsIsSettings
     /// <see cref="IgateSubmitMode"/>. Local TX is never sent directly to APRS-IS;
     /// messaging UI never displays APRS-IS-sourced traffic.
     /// </summary>
-    public bool EnableRfToIgate { get; set; } = true;
+    public bool EnableRfToIgate { get; set; } = false;
 
     /// <summary>
     /// Optional APRS-IS login / qAR callsign-SSID. When blank, uses the RF callsign

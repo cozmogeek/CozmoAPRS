@@ -13,7 +13,7 @@ public partial class AprsIsConfigViewModel : ViewModelBase
     private Snapshot _original;
 
     [ObservableProperty]
-    private bool _enableRfToIgate = true;
+    private bool _enableRfToIgate;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SubmitModeDirectOnly))]

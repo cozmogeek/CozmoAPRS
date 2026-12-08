@@ -619,11 +619,10 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Disconnect always allowed; connect only with a usable callsign (not blank / N0CALL).
+    /// Always allow the APRS-IS stoplight: connect path validates callsign/passcode and
+    /// surfaces a clear Log + detail error when required fields are missing.
     /// </summary>
-    public bool CanToggleAprsIs =>
-        _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting ||
-        Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign);
+    public bool CanToggleAprsIs => true;
 
     [RelayCommand(CanExecute = nameof(CanToggleAprsIs))]
     private async Task ToggleAprsIsAsync()
@@ -637,9 +636,12 @@ public partial class MainViewModel : ViewModelBase
         {
             if (!_services.AprsIs.CanAttemptConnect(out var reason))
             {
+                var message = reason ??
+                    "APRS-IS: set a real callsign and passcode before connecting.";
+                _services.Messages.AppendAprsIsHistory(message, HistoryLineKind.AprsIsError);
                 ClearStructuredDetail();
                 DetailTitle = "APRS-IS";
-                DetailBody = reason ?? "Set a real callsign in APRS Config before connecting.";
+                DetailBody = message;
                 RefreshConnectionStatus();
                 return;
             }

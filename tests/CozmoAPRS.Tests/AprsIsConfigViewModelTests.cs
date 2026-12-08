@@ -7,7 +7,7 @@ namespace CozmoAPRS.Tests;
 public class AprsIsConfigViewModelTests
 {
     private static AprsIsConfigViewModel.Snapshot BaseSnapshot() => new(
-        EnableRfToIgate: true,
+        EnableRfToIgate: false,
         IgateSubmitMode: IgateSubmitMode.DirectOrListedDigis,
         AllowedIgateDigipeaters: "RS0ISS,DP0SNX,BJ1SI",
         LoginCallsign: "",
