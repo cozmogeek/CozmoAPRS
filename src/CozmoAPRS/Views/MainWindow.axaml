@@ -180,14 +180,14 @@
                                     </StackPanel.ContextMenu>
                                     <TextBlock Text="•"
                                                Width="8"
-                                               FontSize="12"
+                                               FontSize="13"
                                                FontWeight="Bold"
                                                Foreground="{Binding TitleForeground}"
                                                VerticalAlignment="Center"
                                                IsVisible="{Binding HasUnread}"
                                                ToolTip.Tip="Unread message or beacon — select this entry to clear" />
                                     <TextBlock Text="{Binding Title}"
-                                               FontSize="12"
+                                               FontSize="13"
                                                Foreground="{Binding TitleForeground}"
                                                TextWrapping="NoWrap"
                                                VerticalAlignment="Center" />

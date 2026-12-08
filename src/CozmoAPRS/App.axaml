@@ -32,12 +32,12 @@
             <Setter Property="MinHeight" Value="18" />
             <Setter Property="Margin" Value="0" />
         </Style>
-        <!-- Callsign traffic tree: 2pt smaller than Fluent default (14→12), tighter rows. -->
+        <!-- Callsign traffic tree: FontSize 13; denser rows (MinHeight/Padding from c629bbe). -->
         <Style Selector="TreeView.callsign-tree">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="13" />
         </Style>
         <Style Selector="TreeView.callsign-tree TreeViewItem">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="MinHeight" Value="20" />
             <Setter Property="Padding" Value="2,0" />
             <Setter Property="Margin" Value="0" />
