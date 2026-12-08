@@ -14,7 +14,7 @@ public sealed class AprsIsService : IAprsIsService
 {
     /// <summary>Software name/version for the login line (each must be one token, no spaces).</summary>
     public const string ClientName = "CozmoAPRS";
-    public const string ClientVersion = "0.1.0";
+    public const string ClientVersion = "0.2.0";
 
     private readonly SettingsService _settings;
     private readonly object _gate = new();

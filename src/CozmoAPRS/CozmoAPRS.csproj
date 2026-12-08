@@ -8,7 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>CozmoAPRS</RootNamespace>
     <AssemblyName>CozmoAPRS</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Lightweight configurable APRS client for satellite and terrestrial RF operations.</Description>
     <ApplicationIcon>Assets\cozmoaprs-logo.ico</ApplicationIcon>
     <!-- Avalonia 12: keep XAMLIL compilation on (Load(this) is a throwing stub without it). -->
