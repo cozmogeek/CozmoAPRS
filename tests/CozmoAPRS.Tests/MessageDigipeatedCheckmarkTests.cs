@@ -120,6 +120,100 @@ public class MessageDigipeatedCheckmarkTests
     }
 
     [Fact]
+    public void MarkDigipeatedFromOwnEcho_MarksSentAckTx_YellowOnly()
+    {
+        var messages = CreateService();
+        // Auto-ACK TX: Body=ackNN, no MessageId — still Digipeated like normal Sent.
+        var ackTx = AddSent(messages, "W1AW", "ack07", null, "2026-12-07T12:00:00Z");
+
+        var marked = messages.MarkDigipeatedFromOwnEcho(OwnDigiEcho(
+            to: "W1AW",
+            body: "ACK07", // case-insensitive body match
+            messageId: null,
+            heardAt: "2026-12-07T12:00:04Z",
+            path: "RS0ISS*"));
+
+        Assert.Same(ackTx, marked);
+        Assert.True(ackTx.Digipeated);
+
+        // Even if Acknowledged were set somehow, Sent ACK rows stay yellow (no ack-of-ack).
+        ackTx.Acknowledged = true;
+        var row = TrafficListItemViewModel.FromMessage(ackTx);
+        Assert.Equal("✓", row.AckMark);
+        Assert.Equal("Digipeated", row.AckToolTip);
+        Assert.Equal("digipeated", row.AckMarkKind);
+    }
+
+    [Fact]
+    public void SentAckTx_AppearsInInboxPeerThread()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-ack-inbox-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                DigipeatedBackfillCompleted = true,
+                HistoryLines =
+                [
+                    new HistoryLineEntry
+                    {
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T11:00:00Z"),
+                        Text = "seed",
+                        Kind = HistoryLineKind.Normal
+                    }
+                ],
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "W1AW",
+                        ToCallsign = "N0CALL",
+                        Body = "Hello",
+                        MessageId = "07",
+                        IsOutgoing = false,
+                        HeardDirect = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "W1AW",
+                        Body = "ack07",
+                        MessageId = null,
+                        IsOutgoing = true,
+                        Digipeated = true,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:01Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var tnc = new KissTncService(settings);
+            var aprsIs = new AprsIsService(settings);
+            var messages = new MessageService(settings, tnc, aprsIs, store);
+            var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
+
+            var inbox = vm.RootNodes.First(r => r.Title.StartsWith("Inbox", StringComparison.Ordinal));
+            var peer = inbox.Children.Single(c => c.Callsign == "W1AW");
+            vm.SelectedNode = peer;
+
+            Assert.Contains(
+                vm.TrafficListItems,
+                r => r.IsOutgoingMessage &&
+                     r.Body == "ack07" &&
+                     r.AckMarkKind == "digipeated");
+            Assert.Contains(vm.TrafficListItems, r => !r.IsOutgoingMessage && r.Body == "Hello");
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void IngestOwnDigiEcho_MarksSent_DoesNotCreateInboxPeer()
     {
         var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-digi-inbox-" + Guid.NewGuid() + ".json");

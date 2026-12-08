@@ -261,7 +261,7 @@ public sealed class MessageService
                   string.Equals(
                       AprsCodec.SanitizeMessageText(e.Body),
                       normalizedBody,
-                      StringComparison.Ordinal)));
+                      StringComparison.OrdinalIgnoreCase)));
     }
 
     public void SaveToDisk()
@@ -1204,7 +1204,7 @@ public sealed class MessageService
                       string.Equals(
                           AprsCodec.SanitizeMessageText(m.Body),
                           normalizedBody,
-                          StringComparison.Ordinal)))
+                          StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(m => m.TimestampUtc)
             .FirstOrDefault();
     }

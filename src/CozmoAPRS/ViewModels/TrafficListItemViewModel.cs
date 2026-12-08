@@ -54,12 +54,15 @@ public sealed class TrafficListItemViewModel
     /// <summary>
     /// Sent-row checkmark: green ✓ when acked (wins); yellow ✓ when digipeated-only;
     /// blank otherwise. Digipeated own RF echoes never become their own Inbox rows.
+    /// Outgoing <c>ack</c>/<c>rej</c> TX never show green (no ack-of-ack); yellow Digipeated only.
     /// </summary>
     public static (string Mark, string? Tip, string Kind, IBrush? Brush) ResolveSentMark(AprsMessage message)
     {
         if (!message.IsOutgoing)
             return ("", null, "", null);
-        if (message.Acknowledged)
+
+        var isOutgoingAck = AprsCodec.IsAckOrRejectBody(message.Body);
+        if (!isOutgoingAck && message.Acknowledged)
             return ("✓", "Acknowledged", "acknowledged", AckGreen);
         if (message.Digipeated)
             return ("✓", "Digipeated", "digipeated", DigipeatedYellow);
