@@ -134,4 +134,56 @@ public class MessageAckCheckmarkTests
         Assert.Equal("", pending.AckMark);
         Assert.Null(pending.AckToolTip);
     }
+
+    [Fact]
+    public void InboxFilter_KeepsDigipeatedAck_WhenOnlyDirectOn()
+    {
+        var digiAck = new AprsMessage
+        {
+            FromCallsign = "KO6MBI",
+            ToCallsign = "N0CALL",
+            Body = "ack90",
+            IsOutgoing = false,
+            HeardDirect = false,
+            DigipeaterPath = "WIDE1-1*"
+        };
+        Assert.False(MainViewModel.PassesDirectPacketFilter(onlyShowDirect: true, isOutgoing: false, heardDirect: false));
+        Assert.True(MainViewModel.PassesInboxConversationFilter(onlyShowDirect: true, digiAck));
+    }
+
+    [Fact]
+    public void ReconcileAcknowledgedFlags_ClearsOrphanCheckmark()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-ack-reconcile-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "KO6MBI",
+                        Body = "Hello",
+                        MessageId = "90",
+                        IsOutgoing = true,
+                        Acknowledged = true, // stale — no ack90 in store
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+            Assert.False(messages.Messages.Single().Acknowledged);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
 }

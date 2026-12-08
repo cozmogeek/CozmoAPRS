@@ -278,6 +278,14 @@ public partial class MainViewModel : ViewModelBase
     public static bool PassesDirectPacketFilter(bool onlyShowDirect, bool isOutgoing, bool heardDirect) =>
         !onlyShowDirect || isOutgoing || heardDirect;
 
+    /// <summary>
+    /// Inbox conversation filter: same as direct-only, but always keep <c>ack</c>/<c>rej</c>
+    /// so a Sent ✓ is never orphaned without its matching ACK row.
+    /// </summary>
+    public static bool PassesInboxConversationFilter(bool onlyShowDirect, AprsMessage m) =>
+        PassesDirectPacketFilter(onlyShowDirect, m.IsOutgoing, m.HeardDirect) ||
+        AprsCodec.IsAckOrRejectBody(m.Body);
+
     partial void OnSelectedNodeChanged(TreeNodeViewModel? value)
     {
         CanReply = false;
@@ -405,7 +413,7 @@ public partial class MainViewModel : ViewModelBase
             "direct" when !string.IsNullOrWhiteSpace(node.Callsign) =>
                 _services.Messages.Messages
                     .Where(m => IsDirectConversationMessage(m, myCall, node.Callsign!))
-                    .Where(m => PassesDirectPacketFilter(onlyDirect, m.IsOutgoing, m.HeardDirect))
+                    .Where(m => PassesInboxConversationFilter(onlyDirect, m))
                     .Select(TrafficListItemViewModel.FromMessage)
                     .ToList(),
             "thread" =>
@@ -1249,7 +1257,7 @@ public partial class MainViewModel : ViewModelBase
     private IEnumerable<AprsMessage> DirectConversationMessages(string myCall, string other) =>
         _services.Messages.Messages
             .Where(m => IsDirectConversationMessage(m, myCall, other))
-            .Where(m => PassesDirectPacketFilter(OnlyShowDirectPackets, m.IsOutgoing, m.HeardDirect));
+            .Where(m => PassesInboxConversationFilter(OnlyShowDirectPackets, m));
 
     /// <summary>True when Inbox already has (or should have) a peer folder from inbound Direct-to-me.</summary>
     private bool HasInboxPeer(string myCall, string peerCallsign) =>

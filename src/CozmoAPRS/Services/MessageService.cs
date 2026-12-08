@@ -155,6 +155,8 @@ public sealed class MessageService
                 HistoryLines.Add(line);
 
             _nextMsgId = Math.Max(1, data.NextMessageId);
+            // Drop ✓ left by older digipeat-echo logic when no matching ackNNNN remains.
+            ReconcileAcknowledgedFlags();
             LoadedFromDisk = _store.FileExists &&
                              (Messages.Count > 0 || Beacons.Count > 0 || HistoryLines.Count > 0);
             _dirty = false;
@@ -165,6 +167,38 @@ public sealed class MessageService
         }
 
         TrafficReset?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Clear <see cref="AprsMessage.Acknowledged"/> on Sent rows that have no matching
+    /// inbound <c>ackNNNN</c> from that peer (heals false positives from digipeat-echo era).
+    /// </summary>
+    public int ReconcileAcknowledgedFlags()
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant() ?? string.Empty;
+        var cleared = 0;
+        foreach (var sent in Messages.Where(m => m.IsOutgoing && m.Acknowledged))
+        {
+            if (HasMatchingIncomingAck(sent, myCall))
+                continue;
+            sent.Acknowledged = false;
+            cleared++;
+        }
+
+        return cleared;
+    }
+
+    private bool HasMatchingIncomingAck(AprsMessage sent, string myCall)
+    {
+        if (string.IsNullOrEmpty(sent.MessageId))
+            return false;
+
+        return Messages.Any(a =>
+            !a.IsOutgoing &&
+            CallsignsMatch(a.FromCallsign, sent.ToCallsign) &&
+            (string.IsNullOrEmpty(myCall) || CallsignsMatch(a.ToCallsign, myCall)) &&
+            AprsCodec.TryGetAckedMessageId(a.Body, out var ackId) &&
+            string.Equals(ackId, sent.MessageId, StringComparison.OrdinalIgnoreCase));
     }
 
     public void SaveToDisk()
