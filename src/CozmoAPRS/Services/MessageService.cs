@@ -36,6 +36,8 @@ public sealed class MessageService
     private int _nextMsgId = 1;
     private bool _loading;
     private bool _dirty;
+    /// <summary>Persisted one-time migration gate for <see cref="BackfillDigipeatedFlags"/>.</summary>
+    private bool _digipeatedBackfillCompleted;
 
     public ObservableCollection<AprsMessage> Messages { get; } = [];
     public ObservableCollection<AprsBeacon> Beacons { get; } = [];
@@ -155,13 +157,21 @@ public sealed class MessageService
                 HistoryLines.Add(line);
 
             _nextMsgId = Math.Max(1, data.NextMessageId);
+            _digipeatedBackfillCompleted = data.DigipeatedBackfillCompleted;
             // Drop ✓ left by older digipeat-echo logic when no matching ackNNNN remains.
             ReconcileAcknowledgedFlags();
-            // Own digi echoes are kept in Messages — backfill Digipeated on Sent for older stores.
-            var digiBackfilled = BackfillDigipeatedFlags();
+            // One-time only: backfill Digipeated from stored own digi echoes for legacy stores.
+            var ranDigiMigration = false;
+            if (!_digipeatedBackfillCompleted)
+            {
+                BackfillDigipeatedFlags();
+                _digipeatedBackfillCompleted = true;
+                ranDigiMigration = true;
+            }
+
             LoadedFromDisk = _store.FileExists &&
                              (Messages.Count > 0 || Beacons.Count > 0 || HistoryLines.Count > 0);
-            _dirty = digiBackfilled > 0;
+            _dirty = ranDigiMigration;
         }
         finally
         {
@@ -195,12 +205,13 @@ public sealed class MessageService
     }
 
     /// <summary>
-    /// Set <see cref="AprsMessage.Digipeated"/> on Sent rows that still have a matching
-    /// own digipeated RF echo in the store (peer + id/body +
-    /// <see cref="AckCorrelation.Window"/>). Own echoes are persisted via
-    /// <see cref="IngestRfMessage"/>; they are not shown as Inbox rows but remain in
-    /// <see cref="Messages"/> until trimmed/cleaned. Does not clear an existing flag
-    /// if the echo was later culled.
+    /// One-time migration helper: set <see cref="AprsMessage.Digipeated"/> on Sent rows
+    /// that still have a matching own digipeated RF echo in the store (peer + id/body +
+    /// <see cref="AckCorrelation.Window"/>). Invoked from <see cref="LoadFromDisk"/> only
+    /// when <c>DigipeatedBackfillCompleted</c> is false, then the store flag is persisted
+    /// so later starts skip forever. Live echoes still use
+    /// <see cref="MarkDigipeatedFromOwnEcho"/>. Does not clear Digipeated if the echo
+    /// was later culled.
     /// </summary>
     public int BackfillDigipeatedFlags()
     {
@@ -264,6 +275,7 @@ public sealed class MessageService
             {
                 SchemaVersion = 1,
                 NextMessageId = _nextMsgId,
+                DigipeatedBackfillCompleted = _digipeatedBackfillCompleted,
                 Messages = Messages.ToList(),
                 Beacons = Beacons.ToList(),
                 HistoryLines = HistoryLines.ToList()

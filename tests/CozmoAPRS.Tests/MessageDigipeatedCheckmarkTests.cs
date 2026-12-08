@@ -337,7 +337,59 @@ public class MessageDigipeatedCheckmarkTests
             // Backfill is written back so yellow ✓ survives later reloads without the echo.
             var reloaded = store.Load();
             Assert.NotNull(reloaded);
-            Assert.True(reloaded!.Messages.Single(m => m.IsOutgoing).Digipeated);
+            Assert.True(reloaded!.DigipeatedBackfillCompleted);
+            Assert.True(reloaded.Messages.Single(m => m.IsOutgoing).Digipeated);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void DigipeatedBackfill_RunsOnlyOnce_WhenStoreFlagSet()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-digi-once-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                DigipeatedBackfillCompleted = true, // already migrated
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "KO6MBI",
+                        Body = "Hello",
+                        MessageId = "90",
+                        IsOutgoing = true,
+                        Digipeated = false,
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+                    },
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "KO6MBI",
+                        Body = "Hello",
+                        MessageId = "90",
+                        IsOutgoing = false,
+                        HeardDirect = false,
+                        DigipeaterPath = "RS0ISS*",
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:08Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+
+            // Flag set → skip backfill; live MarkDigipeatedFromOwnEcho still available separately.
+            Assert.False(messages.Messages.Single(m => m.IsOutgoing).Digipeated);
+            Assert.True(store.Load().DigipeatedBackfillCompleted);
         }
         finally
         {
