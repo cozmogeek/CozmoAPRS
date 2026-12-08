@@ -5,7 +5,7 @@ using Avalonia.Platform;
 namespace CozmoAPRS.Services;
 
 /// <summary>
-/// Plays <c>Assets/beep.wav</c> for new Direct Inbox inbound messages (Windows).
+/// Plays <c>Assets/beep.wav</c> for new Inbox and inbound To=CQ messages (Windows).
 /// </summary>
 public static class DirectInboxBeep
 {

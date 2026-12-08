@@ -45,6 +45,43 @@ public class DirectInboxBeepTests
     }
 
     [Fact]
+    public void IncomingCq_IsBeepCandidate_LikeInbox()
+    {
+        // MainViewModel beeps for inbound To=CQ (not own TX / not from-me echo).
+        var inboundCq = new AprsMessage
+        {
+            FromCallsign = "W1AW",
+            ToCallsign = "CQ",
+            Body = "Hello CQ @ FN31",
+            IsOutgoing = false
+        };
+        var ownCq = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "CQ",
+            Body = "Listening @ CN87",
+            IsOutgoing = true
+        };
+        var ownCqEcho = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "CQ",
+            Body = "Listening @ CN87",
+            IsOutgoing = false
+        };
+
+        Assert.True(MainViewModel.IsCqMessage(inboundCq));
+        Assert.True(ShouldBeepCq(inboundCq, "N0CALL"));
+        Assert.False(ShouldBeepCq(ownCq, "N0CALL"));
+        Assert.False(ShouldBeepCq(ownCqEcho, "N0CALL"));
+    }
+
+    private static bool ShouldBeepCq(AprsMessage m, string myCall) =>
+        MainViewModel.IsCqMessage(m) &&
+        !m.IsOutgoing &&
+        !string.Equals(m.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase);
+
+    [Fact]
     public void BeepWav_IsPresentOnDiskAsAvaloniaAsset()
     {
         var repoWav = Path.GetFullPath(Path.Combine(

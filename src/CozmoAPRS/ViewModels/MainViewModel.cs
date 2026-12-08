@@ -1065,8 +1065,14 @@ public partial class MainViewModel : ViewModelBase
         {
             // All To=CQ traffic → dedicated CQ root (not Outbox/Messages callsign "CQ").
             RefreshCqRoot();
-            if (!message.IsOutgoing)
+            if (!message.IsOutgoing &&
+                !string.Equals(message.FromCallsign, myCall, StringComparison.OrdinalIgnoreCase))
+            {
                 MarkUnread(_cqRoot.StableKey);
+                // Same Assets/beep.wav as Inbox for live inbound To=CQ.
+                if (_inboundBeepEnabled)
+                    DirectInboxBeep.Play();
+            }
         }
         else if (message.IsOutgoing)
         {

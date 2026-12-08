@@ -92,7 +92,14 @@ public class CqTreeSectionTests
         try
         {
             var store = new MessageStoreService(path);
-            store.Save(new MessageStoreData());
+            // Non-empty history marks LoadedFromDisk so demo seed (which includes To=CQ) is skipped.
+            store.Save(new MessageStoreData
+            {
+                HistoryLines =
+                [
+                    new HistoryLineEntry { Text = "test", TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z") }
+                ]
+            });
             var settings = TestSettings.Create();
             settings.Current.Aprs.Callsign = "N0CALL";
             var tnc = new KissTncService(settings);
