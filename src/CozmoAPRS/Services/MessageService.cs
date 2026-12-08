@@ -423,24 +423,15 @@ public sealed class MessageService
     {
         void Apply()
         {
-            var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
-            if (!string.IsNullOrEmpty(myCall) &&
-                CallsignsMatch(message.FromCallsign, myCall) &&
-                !string.IsNullOrEmpty(message.MessageId))
-            {
-                // Digipeated/satellite echo of our own message — mark local TX ack'd; still iGate below.
-                var pending = Messages.LastOrDefault(m =>
-                    m.IsOutgoing &&
-                    string.Equals(m.MessageId, message.MessageId, StringComparison.OrdinalIgnoreCase) &&
-                    CallsignsMatch(m.ToCallsign, message.ToCallsign));
-                if (pending is not null)
-                    pending.Acknowledged = true;
-            }
+            // Peer ackNNNN addressed to us → mark matching Outbox/Inbox Sent row acknowledged.
+            var ackedOutgoing = MarkAcknowledgedFromIncomingAck(message);
 
             AddMessage(message);
             var historyEntry = AppendHistory(message);
             NotifyChanged();
             ItemAdded?.Invoke(this, message);
+            if (ackedOutgoing is not null)
+                ItemAdded?.Invoke(this, ackedOutgoing);
             RaiseRfPacketHeard();
 
             // Live RF only: one APRS ack for Direct Inbox messages that carry a msgid.
@@ -1004,6 +995,35 @@ public sealed class MessageService
         if (string.IsNullOrWhiteSpace(from) || !_settings.Current.Aprs.CanTransmit)
             throw new InvalidOperationException("Callsign is required to transmit.");
         return from;
+    }
+
+    /// <summary>
+    /// If <paramref name="inbound"/> is <c>ackNNNN</c> to our callsign, mark the matching
+    /// outgoing message (same id, To=ack sender) as <see cref="AprsMessage.Acknowledged"/>.
+    /// Returns that outgoing message when newly marked (for UI refresh).
+    /// </summary>
+    public AprsMessage? MarkAcknowledgedFromIncomingAck(AprsMessage inbound)
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (inbound.IsOutgoing)
+            return null;
+        if (string.IsNullOrEmpty(myCall))
+            return null;
+        if (!CallsignsMatch(inbound.ToCallsign, myCall))
+            return null;
+        if (!AprsCodec.TryGetAckedMessageId(inbound.Body, out var ackId))
+            return null;
+
+        var pending = Messages.LastOrDefault(m =>
+            m.IsOutgoing &&
+            !m.Acknowledged &&
+            string.Equals(m.MessageId, ackId, StringComparison.OrdinalIgnoreCase) &&
+            CallsignsMatch(m.ToCallsign, inbound.FromCallsign));
+        if (pending is null)
+            return null;
+
+        pending.Acknowledged = true;
+        return pending;
     }
 
     /// <summary>

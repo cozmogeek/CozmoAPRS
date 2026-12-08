@@ -12,6 +12,8 @@ public sealed class TrafficListItemViewModel
     public string To { get; init; } = string.Empty;
     public string Direction { get; init; } = string.Empty;
     public string Body { get; init; } = string.Empty;
+    public string AckMark { get; init; } = string.Empty;
+    public string? AckToolTip { get; init; }
     public string Direct { get; init; } = string.Empty;
     public string Igated { get; init; } = string.Empty;
     public required object Payload { get; init; }
@@ -28,6 +30,8 @@ public sealed class TrafficListItemViewModel
         Direction = message.IsOutgoing ? "TX" : "RX",
         // Single-line list: strip CR/LF left in older stored ack/message bodies.
         Body = NormalizeListBody(message.Body),
+        AckMark = message.IsOutgoing && message.Acknowledged ? "✓" : "",
+        AckToolTip = message.IsOutgoing && message.Acknowledged ? "Acknowledged" : null,
         Direct = !message.IsOutgoing && message.HeardDirect ? "Y" : "",
         Igated = message.WasIgated ? "Y" : "",
         Payload = message
@@ -42,6 +46,8 @@ public sealed class TrafficListItemViewModel
         Direction = beacon.IsOutgoing ? "TX" : "RX",
         Body = NormalizeListBody(
             string.IsNullOrWhiteSpace(beacon.Comment) ? (beacon.Location ?? "") : beacon.Comment!),
+        AckMark = "",
+        AckToolTip = null,
         Direct = !beacon.IsOutgoing && beacon.HeardDirect ? "Y" : "",
         Igated = beacon.WasIgated ? "Y" : "",
         Payload = beacon

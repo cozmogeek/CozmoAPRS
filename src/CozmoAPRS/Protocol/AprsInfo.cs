@@ -97,6 +97,23 @@ public static partial class AprsCodec
     }
 
     /// <summary>
+    /// When <paramref name="body"/> is an APRS <c>ackNNNN</c> (not <c>rej</c>), returns the
+    /// acknowledged message id. Used to mark local Sent rows as acknowledged.
+    /// </summary>
+    public static bool TryGetAckedMessageId(string? body, out string messageId)
+    {
+        messageId = string.Empty;
+        var text = (body ?? string.Empty).Trim();
+        if (!text.StartsWith("ack", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!IsAckOrRejectBody(text))
+            return false;
+
+        messageId = NormalizeMessageId(text[3..]);
+        return messageId.Length > 0;
+    }
+
+    /// <summary>
     /// Build a position beacon Information Field with trailing comment (APRS 1.0.1).
     /// Supports:
     /// - uncompressed lat/long → <c>=DDMM.mmN/DDDMM.mmWsymcomment</c>

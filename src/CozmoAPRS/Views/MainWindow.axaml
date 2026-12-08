@@ -247,7 +247,7 @@
                                 CornerRadius="4">
                             <DockPanel>
                                 <Grid DockPanel.Dock="Top"
-                                      ColumnDefinitions="150,90,90,44,*,48,52"
+                                      ColumnDefinitions="150,90,90,36,22,*,40,44"
                                       Margin="6,2,6,2"
                                       Background="#222">
                                     <Button Grid.Column="0" Classes="traffic-sort" Content="Time"
@@ -262,14 +262,19 @@
                                     <Button Grid.Column="3" Classes="traffic-sort" Content="Dir"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Dir"
                                             HorizontalContentAlignment="Left" />
-                                    <Button Grid.Column="4" Classes="traffic-sort" Content="Body"
+                                    <TextBlock Grid.Column="4"
+                                               Text=""
+                                               ToolTip.Tip="Message acknowledgement"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Button Grid.Column="5" Classes="traffic-sort" Content="Body"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Body"
                                             HorizontalContentAlignment="Left" />
-                                    <Button Grid.Column="5" Classes="traffic-sort" Content="RF"
+                                    <Button Grid.Column="6" Classes="traffic-sort" Content="RF"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="Direct"
                                             ToolTip.Tip="Heard direct"
                                             HorizontalContentAlignment="Center" />
-                                    <Button Grid.Column="6" Classes="traffic-sort" Content="iG"
+                                    <Button Grid.Column="7" Classes="traffic-sort" Content="iG"
                                             Command="{Binding SortTrafficListCommand}" CommandParameter="iGated"
                                             ToolTip.Tip="iGated"
                                             HorizontalContentAlignment="Center" />
@@ -292,7 +297,7 @@
                                                                   ToolTip.Tip="Open Send Message with the same To and text" />
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
-                                                <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0">
+                                                <Grid ColumnDefinitions="150,90,90,36,22,*,40,44" Margin="0">
                                                     <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
                                                                FontFamily="Consolas, Courier New, monospace" FontSize="11"
                                                                TextWrapping="NoWrap"
@@ -306,13 +311,21 @@
                                                     <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="11"
                                                                TextWrapping="NoWrap"
                                                                VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="4" Text="{Binding Body}" FontSize="11"
+                                                    <TextBlock Grid.Column="4" Text="{Binding AckMark}"
+                                                               FontSize="12"
+                                                               FontWeight="Bold"
+                                                               Foreground="#22C55E"
+                                                               TextWrapping="NoWrap"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               ToolTip.Tip="{Binding AckToolTip}" />
+                                                    <TextBlock Grid.Column="5" Text="{Binding Body}" FontSize="11"
                                                                TextWrapping="NoWrap"
                                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="5" Text="{Binding Direct}" FontSize="11"
+                                                    <TextBlock Grid.Column="6" Text="{Binding Direct}" FontSize="11"
                                                                TextWrapping="NoWrap"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="6" Text="{Binding Igated}" FontSize="11"
+                                                    <TextBlock Grid.Column="7" Text="{Binding Igated}" FontSize="11"
                                                                TextWrapping="NoWrap"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Grid>
