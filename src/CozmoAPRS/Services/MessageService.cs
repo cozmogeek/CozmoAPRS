@@ -171,7 +171,8 @@ public sealed class MessageService
 
     /// <summary>
     /// Clear <see cref="AprsMessage.Acknowledged"/> on Sent rows that have no matching
-    /// inbound <c>ackNNNN</c> from that peer (heals false positives from digipeat-echo era).
+    /// inbound <c>ackNNNN</c> from that peer within <see cref="AckCorrelation.Window"/>
+    /// (heals digipeat-echo false positives and id-wrap late acks).
     /// </summary>
     public int ReconcileAcknowledgedFlags()
     {
@@ -198,7 +199,8 @@ public sealed class MessageService
             CallsignsMatch(a.FromCallsign, sent.ToCallsign) &&
             (string.IsNullOrEmpty(myCall) || CallsignsMatch(a.ToCallsign, myCall)) &&
             AprsCodec.TryGetAckedMessageId(a.Body, out var ackId) &&
-            string.Equals(ackId, sent.MessageId, StringComparison.OrdinalIgnoreCase));
+            string.Equals(ackId, sent.MessageId, StringComparison.OrdinalIgnoreCase) &&
+            AckCorrelation.FitsWindow(sent.TimestampUtc, a.TimestampUtc));
     }
 
     public void SaveToDisk()
@@ -1033,7 +1035,9 @@ public sealed class MessageService
 
     /// <summary>
     /// If <paramref name="inbound"/> is <c>ackNNNN</c> to our callsign, mark the matching
-    /// outgoing message (same id, To=ack sender) as <see cref="AprsMessage.Acknowledged"/>.
+    /// outgoing message as <see cref="AprsMessage.Acknowledged"/>.
+    /// Match: peer callsign + message id + ack heard at/after send and within
+    /// <see cref="AckCorrelation.Window"/> (prefer newest unacked Sent in that window).
     /// Returns that outgoing message when newly marked (for UI refresh).
     /// </summary>
     public AprsMessage? MarkAcknowledgedFromIncomingAck(AprsMessage inbound)
@@ -1048,16 +1052,33 @@ public sealed class MessageService
         if (!AprsCodec.TryGetAckedMessageId(inbound.Body, out var ackId))
             return null;
 
-        var pending = Messages.LastOrDefault(m =>
-            m.IsOutgoing &&
-            !m.Acknowledged &&
-            string.Equals(m.MessageId, ackId, StringComparison.OrdinalIgnoreCase) &&
-            CallsignsMatch(m.ToCallsign, inbound.FromCallsign));
+        var pending = FindOutgoingForIncomingAck(inbound.FromCallsign, ackId, inbound.TimestampUtc);
         if (pending is null)
             return null;
 
         pending.Acknowledged = true;
         return pending;
+    }
+
+    /// <summary>
+    /// Newest unacked Sent to <paramref name="peerCallsign"/> with <paramref name="messageId"/>
+    /// whose send time fits <see cref="AckCorrelation.Window"/> relative to
+    /// <paramref name="ackHeardAt"/>.
+    /// </summary>
+    public AprsMessage? FindOutgoingForIncomingAck(
+        string peerCallsign,
+        string messageId,
+        DateTimeOffset ackHeardAt)
+    {
+        return Messages
+            .Where(m =>
+                m.IsOutgoing &&
+                !m.Acknowledged &&
+                string.Equals(m.MessageId, messageId, StringComparison.OrdinalIgnoreCase) &&
+                CallsignsMatch(m.ToCallsign, peerCallsign) &&
+                AckCorrelation.FitsWindow(m.TimestampUtc, ackHeardAt))
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
     }
 
     /// <summary>

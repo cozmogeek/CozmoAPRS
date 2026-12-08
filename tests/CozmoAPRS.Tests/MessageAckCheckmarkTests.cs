@@ -91,7 +91,8 @@ public class MessageAckCheckmarkTests
             FromCallsign = "K9JKM",
             ToCallsign = "N0CALL",
             Body = "ack01",
-            IsOutgoing = false
+            IsOutgoing = false,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:05Z")
         }));
         Assert.False(sent.Acknowledged);
 
@@ -100,7 +101,135 @@ public class MessageAckCheckmarkTests
             FromCallsign = "W1AW",
             ToCallsign = "N0CALL",
             Body = "rej01",
-            IsOutgoing = false
+            IsOutgoing = false,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:05Z")
+        }));
+        Assert.False(sent.Acknowledged);
+    }
+
+    [Fact]
+    public void AckCorrelation_Window_Is24Hours() =>
+        Assert.Equal(TimeSpan.FromHours(24), AckCorrelation.Window);
+
+    [Theory]
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T12:00:00Z", true)]   // same instant
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T18:00:00Z", true)]   // 6h later
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-02T12:00:00Z", true)]   // exactly 24h
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-02T12:00:01Z", false)]  // just over 24h
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-08T12:00:00Z", false)]  // week later (wrap risk)
+    [InlineData("2026-12-01T12:00:00Z", "2026-12-01T11:59:59Z", false)]  // predates send
+    public void AckCorrelation_FitsWindow(string sent, string ack, bool expected) =>
+        Assert.Equal(
+            expected,
+            AckCorrelation.FitsWindow(
+                DateTimeOffset.Parse(sent),
+                DateTimeOffset.Parse(ack)));
+
+    [Fact]
+    public void MarkAcknowledged_IgnoresWeekLaterAck_AfterIdWrap()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Aprs.Callsign = "N0CALL";
+        var store = new MessageStoreService(
+            Path.Combine(Path.GetTempPath(), "cozmoaprs-ack-wrap-" + Guid.NewGuid() + ".json"));
+        var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+
+        var oldSent = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "KO6MBI",
+            Body = "Old",
+            MessageId = "90",
+            IsOutgoing = true,
+            TimestampUtc = DateTimeOffset.Parse("2026-11-01T12:00:00Z")
+        };
+        messages.Messages.Add(oldSent);
+
+        var lateAck = new AprsMessage
+        {
+            FromCallsign = "KO6MBI",
+            ToCallsign = "N0CALL",
+            Body = "ack90",
+            IsOutgoing = false,
+            TimestampUtc = DateTimeOffset.Parse("2026-11-08T12:00:00Z") // 7 days later
+        };
+
+        Assert.Null(messages.MarkAcknowledgedFromIncomingAck(lateAck));
+        Assert.False(oldSent.Acknowledged);
+    }
+
+    [Fact]
+    public void MarkAcknowledged_PrefersNewestUnackedInWindow()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Aprs.Callsign = "N0CALL";
+        var store = new MessageStoreService(
+            Path.Combine(Path.GetTempPath(), "cozmoaprs-ack-newest-" + Guid.NewGuid() + ".json"));
+        var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+
+        var older = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "KO6MBI",
+            Body = "First",
+            MessageId = "90",
+            IsOutgoing = true,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T10:00:00Z")
+        };
+        var newer = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "KO6MBI",
+            Body = "Second",
+            MessageId = "90",
+            IsOutgoing = true,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T11:00:00Z")
+        };
+        messages.Messages.Add(older);
+        messages.Messages.Add(newer);
+
+        var ack = new AprsMessage
+        {
+            FromCallsign = "KO6MBI",
+            ToCallsign = "N0CALL",
+            Body = "ack90",
+            IsOutgoing = false,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T11:05:00Z")
+        };
+
+        var marked = messages.MarkAcknowledgedFromIncomingAck(ack);
+        Assert.Same(newer, marked);
+        Assert.True(newer.Acknowledged);
+        Assert.False(older.Acknowledged);
+    }
+
+    [Fact]
+    public void MarkAcknowledged_IgnoresAckThatPredatesSend()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Aprs.Callsign = "N0CALL";
+        var store = new MessageStoreService(
+            Path.Combine(Path.GetTempPath(), "cozmoaprs-ack-before-" + Guid.NewGuid() + ".json"));
+        var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+
+        var sent = new AprsMessage
+        {
+            FromCallsign = "N0CALL",
+            ToCallsign = "KO6MBI",
+            Body = "Hello",
+            MessageId = "90",
+            IsOutgoing = true,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+        };
+        messages.Messages.Add(sent);
+
+        Assert.Null(messages.MarkAcknowledgedFromIncomingAck(new AprsMessage
+        {
+            FromCallsign = "KO6MBI",
+            ToCallsign = "N0CALL",
+            Body = "ack90",
+            IsOutgoing = false,
+            TimestampUtc = DateTimeOffset.Parse("2026-12-07T11:59:00Z")
         }));
         Assert.False(sent.Acknowledged);
     }
