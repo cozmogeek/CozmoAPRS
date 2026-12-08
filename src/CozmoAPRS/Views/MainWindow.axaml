@@ -295,18 +295,25 @@
                                                 <Grid ColumnDefinitions="150,90,90,44,*,48,52" Margin="0">
                                                     <TextBlock Grid.Column="0" Text="{Binding TimeDisplay}"
                                                                FontFamily="Consolas, Courier New, monospace" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1" Text="{Binding From}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="2" Text="{Binding To}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="3" Text="{Binding Direction}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="4" Text="{Binding Body}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="5" Text="{Binding Direct}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="6" Text="{Binding Igated}" FontSize="11"
+                                                               TextWrapping="NoWrap"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Grid>
                                             </Border>

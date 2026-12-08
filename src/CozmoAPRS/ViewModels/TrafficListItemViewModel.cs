@@ -1,4 +1,5 @@
 using CozmoAPRS.Models;
+using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.ViewModels;
 
@@ -25,7 +26,8 @@ public sealed class TrafficListItemViewModel
         From = message.FromCallsign,
         To = message.ToCallsign.Trim(),
         Direction = message.IsOutgoing ? "TX" : "RX",
-        Body = message.Body,
+        // Single-line list: strip CR/LF left in older stored ack/message bodies.
+        Body = NormalizeListBody(message.Body),
         Direct = !message.IsOutgoing && message.HeardDirect ? "Y" : "",
         Igated = message.WasIgated ? "Y" : "",
         Payload = message
@@ -38,9 +40,14 @@ public sealed class TrafficListItemViewModel
         From = beacon.Callsign,
         To = beacon.Destination?.Trim() ?? "",
         Direction = beacon.IsOutgoing ? "TX" : "RX",
-        Body = string.IsNullOrWhiteSpace(beacon.Comment) ? (beacon.Location ?? "") : beacon.Comment!,
+        Body = NormalizeListBody(
+            string.IsNullOrWhiteSpace(beacon.Comment) ? (beacon.Location ?? "") : beacon.Comment!),
         Direct = !beacon.IsOutgoing && beacon.HeardDirect ? "Y" : "",
         Igated = beacon.WasIgated ? "Y" : "",
         Payload = beacon
     };
+
+    /// <summary>Collapse CR/LF/controls so traffic list rows stay one line tall (e.g. ack95).</summary>
+    public static string NormalizeListBody(string? body) =>
+        AprsCodec.SanitizeMessageText(body);
 }

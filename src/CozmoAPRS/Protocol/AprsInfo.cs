@@ -308,6 +308,9 @@ public static partial class AprsCodec
 
     public static AprsInfo Parse(string text)
     {
+        // AX.25 / TNC info often ends with CR; strip before classifying fields.
+        text = text.TrimEnd('\r', '\n');
+
         if (text.Length >= 11 && text[0] == ':')
         {
             var addressee = text[1..10].Trim().ToUpperInvariant();
@@ -318,7 +321,9 @@ public static partial class AprsCodec
                 var brace = rest.LastIndexOf('{');
                 if (brace >= 0)
                 {
-                    msgId = rest[(brace + 1)..];
+                    msgId = NormalizeMessageId(rest[(brace + 1)..]);
+                    if (msgId.Length == 0)
+                        msgId = null;
                     rest = rest[..brace];
                 }
 
@@ -326,7 +331,8 @@ public static partial class AprsCodec
                 {
                     Kind = AprsInfoKind.Message,
                     MessageAddressee = addressee,
-                    MessageText = rest,
+                    // Strip CR/LF/controls so list rows stay single-line (e.g. ack95).
+                    MessageText = SanitizeMessageText(rest),
                     MessageId = msgId,
                     RawText = text
                 };
@@ -361,8 +367,8 @@ public static partial class AprsCodec
         {
             FromCallsign = frame.Source.Display,
             ToCallsign = info.MessageAddressee,
-            Body = info.MessageText,
-            MessageId = info.MessageId,
+            Body = SanitizeMessageText(info.MessageText),
+            MessageId = string.IsNullOrEmpty(info.MessageId) ? null : NormalizeMessageId(info.MessageId),
             IsOutgoing = false,
             TimestampUtc = UtcTimestamp.Now,
             DigipeaterPath = path,
