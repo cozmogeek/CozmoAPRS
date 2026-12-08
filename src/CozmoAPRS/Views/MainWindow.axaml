@@ -18,6 +18,7 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="F1" Command="{Binding SendBeaconCommand}" />
+        <KeyBinding Gesture="F2" Command="{Binding SendCqCommand}" />
         <KeyBinding Gesture="F6"
                     Command="{Binding OpenSendMessageCommand}"
                     CommandParameter="{Binding #RootWindow}" />
@@ -109,6 +110,9 @@
                 <Button Content="Send Beacon (F1)"
                         Command="{Binding SendBeaconCommand}"
                         ToolTip.Tip="Send position beacon (F1)" />
+                <Button Content="CQ (F2)"
+                        Command="{Binding SendCqCommand}"
+                        ToolTip.Tip="Send APRS message To=CQ with configured CQ text @ gridsquare (F2)" />
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"

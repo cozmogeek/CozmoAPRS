@@ -15,6 +15,20 @@ public sealed class AprsSettings
     public string Gridsquare { get; set; } = string.Empty;
 
     /// <summary>
+    /// CQ message body (without the trailing <c> @ GRID</c>). Max length leaves room for
+    /// <c> @ </c> + 4-char gridsquare within <see cref="Protocol.AprsCodec.MessageTextMaxLength"/>.
+    /// </summary>
+    public string CqMessage { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Characters reserved after the CQ text: space + @ + space + 4-char grid (<c> @ XX99</c> = 7).
+    /// </summary>
+    public const int CqGridSuffixLength = 7;
+
+    /// <summary>Max CQ message text length so <c>{CqMessage} @ {Grid}</c> fits an APRS message.</summary>
+    public const int CqMessageMaxLength = AprsCodec.MessageTextMaxLength - CqGridSuffixLength;
+
+    /// <summary>
     /// APRS uncompressed GPS / position text used on beacon TX (e.g. <c>4903.50N/07201.75W</c>).
     /// Symbol table sits between lat/lon (<c>/</c> primary, <c>\</c> alternate); symbol code follows lon.
     /// </summary>
@@ -114,4 +128,28 @@ public sealed class AprsSettings
             return string.Empty;
         return gridsquare.Trim().ToUpperInvariant();
     }
+
+    /// <summary>Sanitize/truncate CQ message text to <see cref="CqMessageMaxLength"/>.</summary>
+    public static string NormalizeCqMessage(string? cqMessage)
+    {
+        var text = AprsCodec.SanitizeMessageText(cqMessage);
+        if (text.Length > CqMessageMaxLength)
+            text = text[..CqMessageMaxLength];
+        return text.TrimEnd();
+    }
+
+    /// <summary>Build CQ TX body: <c>{cqMessage} @ {gridsquare}</c> (spaces around @).</summary>
+    public static string BuildCqBody(string? cqMessage, string? gridsquare)
+    {
+        var msg = NormalizeCqMessage(cqMessage);
+        var grid = NormalizeGridsquare(gridsquare);
+        return $"{msg} @ {grid}";
+    }
+
+    /// <summary>True when callsign, non-empty CQ text, and valid non-empty gridsquare are set.</summary>
+    public bool CanSendCq =>
+        CanTransmit &&
+        !string.IsNullOrWhiteSpace(CqMessage) &&
+        !string.IsNullOrWhiteSpace(Gridsquare) &&
+        IsValidGridsquare(Gridsquare);
 }

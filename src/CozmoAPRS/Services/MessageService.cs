@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CozmoAPRS.Models;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Services;
@@ -245,6 +246,27 @@ public sealed class MessageService
         });
 
         return msgId;
+    }
+
+    /// <summary>
+    /// Send CQ as an APRS message: To=<c>CQ</c>, body=<c>{CqMessage} @ {Gridsquare}</c>.
+    /// Requires callsign, non-empty CQ text, and a valid gridsquare (throws otherwise).
+    /// </summary>
+    public Task<string> SendCqAsync(CancellationToken cancellationToken = default)
+    {
+        var aprs = _settings.Current.Aprs;
+        if (!aprs.CanTransmit)
+            throw new InvalidOperationException("Set your callsign in APRS Config before transmitting.");
+        if (string.IsNullOrWhiteSpace(aprs.CqMessage))
+            throw new InvalidOperationException("Set a CQ message in APRS Config before sending CQ.");
+        if (string.IsNullOrWhiteSpace(aprs.Gridsquare) || !AprsSettings.IsValidGridsquare(aprs.Gridsquare))
+            throw new InvalidOperationException("Set a valid 4-character gridsquare in APRS Config before sending CQ.");
+
+        var body = AprsSettings.BuildCqBody(aprs.CqMessage, aprs.Gridsquare);
+        if (body.Length > AprsCodec.MessageTextMaxLength)
+            body = body[..AprsCodec.MessageTextMaxLength];
+
+        return SendMessageAsync("CQ", body, cancellationToken);
     }
 
     public async Task SendBeaconAsync(string? comment = null, CancellationToken cancellationToken = default)

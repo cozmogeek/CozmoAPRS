@@ -19,6 +19,10 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _gridsquare = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CqMessageLengthHint))]
+    private string _cqMessage = string.Empty;
+
+    [ObservableProperty]
     private string _location = string.Empty;
 
     [ObservableProperty]
@@ -69,6 +73,10 @@ public partial class AprsConfigViewModel : ViewModelBase
     public string BeaconCommentLengthHint =>
         $"{BeaconComment?.Length ?? 0}/{AprsCodec.CommentMaxLength} characters (APRS max)";
 
+    public string CqMessageLengthHint =>
+        $"{CqMessage?.Length ?? 0}/{AprsSettings.CqMessageMaxLength} characters " +
+        $"(leaves room for \" @ GRID\" within {AprsCodec.MessageTextMaxLength})";
+
     public bool HasSymbolPreview => SymbolPreview is not null;
 
     public string SymbolPreviewHint
@@ -91,6 +99,7 @@ public partial class AprsConfigViewModel : ViewModelBase
     {
         Callsign = aprs.Callsign;
         Gridsquare = aprs.Gridsquare ?? string.Empty;
+        CqMessage = AprsSettings.NormalizeCqMessage(aprs.CqMessage);
         Location = aprs.Location;
         BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment)
             ? "CozmoAPRS"
@@ -132,6 +141,13 @@ public partial class AprsConfigViewModel : ViewModelBase
         if (value is null || value.Length <= AprsCodec.CommentMaxLength)
             return;
         BeaconComment = value[..AprsCodec.CommentMaxLength];
+    }
+
+    partial void OnCqMessageChanged(string value)
+    {
+        if (value is null || value.Length <= AprsSettings.CqMessageMaxLength)
+            return;
+        CqMessage = value[..AprsSettings.CqMessageMaxLength];
     }
 
     partial void OnSymbolTableChanged(string value) => RefreshSymbolPreview();
@@ -229,6 +245,7 @@ public partial class AprsConfigViewModel : ViewModelBase
         var aprs = _settings.Current.Aprs;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
         aprs.Gridsquare = AprsSettings.NormalizeGridsquare(Gridsquare);
+        aprs.CqMessage = AprsSettings.NormalizeCqMessage(CqMessage);
         aprs.SymbolTable = table.ToString();
         aprs.SymbolCode = code.ToString();
 

@@ -684,6 +684,31 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>True when CQ (F2) can run: callsign + CQ message + valid gridsquare.</summary>
+    public bool CanSendCq => _services.Settings.Current.Aprs.CanSendCq;
+
+    private void RefreshCanSendCq()
+    {
+        OnPropertyChanged(nameof(CanSendCq));
+        SendCqCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSendCq))]
+    private async Task SendCqAsync()
+    {
+        try
+        {
+            await _services.Messages.SendCqAsync();
+        }
+        catch (Exception ex)
+        {
+            _services.Messages.AppendAprsIsHistory("CQ: " + ex.Message, HistoryLineKind.AprsIsError);
+            ClearStructuredDetail();
+            DetailTitle = "CQ failed";
+            DetailBody = ex.Message;
+        }
+    }
+
     /// <summary>
     /// Delete the selected traffic-list row (single message/beacon) when the list has focus.
     /// Tree Delete / right-click use <see cref="DeleteStationNode"/> instead.
@@ -810,6 +835,7 @@ public partial class MainViewModel : ViewModelBase
         // Callsign may have become usable (or placeholder) — refresh connect affordance.
         OnPropertyChanged(nameof(CanToggleAprsIs));
         ToggleAprsIsCommand.NotifyCanExecuteChanged();
+        RefreshCanSendCq();
 
         if (!Models.Settings.AprsSettings.IsUsableStationCallsign(_services.Settings.Current.Aprs.Callsign) &&
             _services.AprsIs.State is ConnectionState.Connected or ConnectionState.Connecting)

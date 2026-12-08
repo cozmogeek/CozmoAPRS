@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
         xmlns:protocol="using:CozmoAPRS.Protocol"
+        xmlns:settings="using:CozmoAPRS.Models.Settings"
         x:Class="CozmoAPRS.Views.AprsConfigWindow"
         x:DataType="vm:AprsConfigViewModel"
         Title="APRS Config"
@@ -40,10 +41,21 @@
                          HorizontalAlignment="Left"
                          FontFamily="Consolas, Courier New, monospace"
                          PlaceholderText="CN87"
-                         ToolTip.Tip="Optional 4-character Maidenhead field square: two letters A–R, two digits 0–9 (e.g. CN87)." />
+                         ToolTip.Tip="Required for CQ (F2). 4-character Maidenhead field square: two letters A–R, two digits 0–9 (e.g. CN87)." />
                 <TextBlock Opacity="0.7"
                            FontSize="12"
-                           Text="4 characters: A–R, A–R, 0–9, 0–9 (e.g. CN87). Leave blank if unused." />
+                           Text="4 characters: A–R, A–R, 0–9, 0–9 (e.g. CN87). Required for Send CQ (F2)." />
+
+                <TextBlock Text="CQ message"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBox Text="{Binding CqMessage, Mode=TwoWay}"
+                         MaxLength="{x:Static settings:AprsSettings.CqMessageMaxLength}"
+                         PlaceholderText="Listening for ISS"
+                         ToolTip.Tip="Sent as an APRS message To=CQ with ' @ GRID' appended (F2)." />
+                <TextBlock Opacity="0.7"
+                           FontSize="12"
+                           Text="{Binding CqMessageLengthHint}" />
 
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
                     <StackPanel Grid.Column="0" Spacing="6">
