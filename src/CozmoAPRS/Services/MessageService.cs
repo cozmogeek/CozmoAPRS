@@ -587,6 +587,20 @@ public sealed class MessageService
         return count;
     }
 
+    /// <summary>Delete every message addressed to CQ (dedicated CQ tree section).</summary>
+    public int DeleteCqMessages()
+    {
+        var count = RemoveMessages(m =>
+            string.Equals(m.ToCallsign, "CQ", StringComparison.OrdinalIgnoreCase));
+        if (count > 0)
+        {
+            RebuildHistoryLines();
+            NotifyChanged();
+            RaiseTrafficReset();
+        }
+        return count;
+    }
+
     /// <summary>Delete all beacons from a callsign node.</summary>
     public int DeleteBeaconsForCallsign(string callsign)
     {
