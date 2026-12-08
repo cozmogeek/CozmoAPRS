@@ -314,7 +314,7 @@
                                                     <TextBlock Grid.Column="4" Text="{Binding AckMark}"
                                                                FontSize="12"
                                                                FontWeight="Bold"
-                                                               Foreground="#22C55E"
+                                                               Foreground="{Binding AckMarkForeground}"
                                                                TextWrapping="NoWrap"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"

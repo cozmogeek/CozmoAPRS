@@ -461,6 +461,8 @@ public sealed class MessageService
         {
             // Peer ackNNNN addressed to us → mark matching Outbox/Inbox Sent row acknowledged.
             var ackedOutgoing = MarkAcknowledgedFromIncomingAck(message);
+            // Digipeated RF echo of our own TX → yellow ✓ on that Sent row (not a second Inbox row).
+            var digipeatedOutgoing = MarkDigipeatedFromOwnEcho(message);
 
             AddMessage(message);
             var historyEntry = AppendHistory(message);
@@ -468,6 +470,9 @@ public sealed class MessageService
             ItemAdded?.Invoke(this, message);
             if (ackedOutgoing is not null)
                 ItemAdded?.Invoke(this, ackedOutgoing);
+            if (digipeatedOutgoing is not null &&
+                !ReferenceEquals(digipeatedOutgoing, ackedOutgoing))
+                ItemAdded?.Invoke(this, digipeatedOutgoing);
             RaiseRfPacketHeard();
 
             // Live RF only: one APRS ack for Direct Inbox messages that carry a msgid.
@@ -1061,6 +1066,37 @@ public sealed class MessageService
     }
 
     /// <summary>
+    /// If <paramref name="inbound"/> is a digipeated RF echo of our own TX
+    /// (<c>From=me</c>, used digi in path), mark the matching Sent row
+    /// <see cref="AprsMessage.Digipeated"/>. Does not create an Inbox inbound row.
+    /// Match: peer (To) + message id (or body when no id) + hear time within
+    /// <see cref="AckCorrelation.Window"/> (prefer newest not-yet-digipeated Sent).
+    /// </summary>
+    public AprsMessage? MarkDigipeatedFromOwnEcho(AprsMessage inbound)
+    {
+        var myCall = _settings.Current.Aprs.Callsign?.Trim().ToUpperInvariant();
+        if (inbound.IsOutgoing)
+            return null;
+        if (string.IsNullOrEmpty(myCall))
+            return null;
+        if (!CallsignsMatch(inbound.FromCallsign, myCall))
+            return null;
+        if (!IgateSubmitPolicy.PathHasUsedDigi(inbound.DigipeaterPath))
+            return null;
+
+        var pending = FindOutgoingForOwnDigipeatEcho(
+            inbound.ToCallsign,
+            inbound.MessageId,
+            inbound.Body,
+            inbound.TimestampUtc);
+        if (pending is null)
+            return null;
+
+        pending.Digipeated = true;
+        return pending;
+    }
+
+    /// <summary>
     /// Newest unacked Sent to <paramref name="peerCallsign"/> with <paramref name="messageId"/>
     /// whose send time fits <see cref="AckCorrelation.Window"/> relative to
     /// <paramref name="ackHeardAt"/>.
@@ -1077,6 +1113,36 @@ public sealed class MessageService
                 string.Equals(m.MessageId, messageId, StringComparison.OrdinalIgnoreCase) &&
                 CallsignsMatch(m.ToCallsign, peerCallsign) &&
                 AckCorrelation.FitsWindow(m.TimestampUtc, ackHeardAt))
+            .OrderByDescending(m => m.TimestampUtc)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Newest not-yet-digipeated Sent to <paramref name="peerCallsign"/> matching
+    /// <paramref name="messageId"/> (or <paramref name="body"/> when id missing) within
+    /// <see cref="AckCorrelation.Window"/> of <paramref name="echoHeardAt"/>.
+    /// </summary>
+    public AprsMessage? FindOutgoingForOwnDigipeatEcho(
+        string peerCallsign,
+        string? messageId,
+        string body,
+        DateTimeOffset echoHeardAt)
+    {
+        var hasId = !string.IsNullOrWhiteSpace(messageId);
+        var normalizedBody = AprsCodec.SanitizeMessageText(body);
+        return Messages
+            .Where(m =>
+                m.IsOutgoing &&
+                !m.Digipeated &&
+                CallsignsMatch(m.ToCallsign, peerCallsign) &&
+                AckCorrelation.FitsWindow(m.TimestampUtc, echoHeardAt) &&
+                (hasId
+                    ? string.Equals(m.MessageId, messageId, StringComparison.OrdinalIgnoreCase)
+                    : string.IsNullOrWhiteSpace(m.MessageId) &&
+                      string.Equals(
+                          AprsCodec.SanitizeMessageText(m.Body),
+                          normalizedBody,
+                          StringComparison.Ordinal)))
             .OrderByDescending(m => m.TimestampUtc)
             .FirstOrDefault();
     }
