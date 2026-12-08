@@ -6,7 +6,7 @@ using CozmoAPRS.Services.Tnc;
 namespace CozmoAPRS.Services;
 
 /// <summary>
-/// Unified KISS TNC service for Network KISS (TCP) and Serial KISS.
+/// Unified KISS TNC service for Network KISS (TCP), Serial KISS, and Bluetooth Classic SPP KISS.
 /// Handles connect/disconnect, KISS framing, keepalive/broken detection, and auto-reconnect.
 /// </summary>
 public sealed class KissTncService : IKissTncService
@@ -92,9 +92,13 @@ public sealed class KissTncService : IKissTncService
             BeginConnecting();
 
         var tnc = _settings.Current.Tnc;
-        IKissTransport transport = tnc.Mode == TncMode.SerialKiss
-            ? new SerialKissTransport(CloneTnc(tnc))
-            : new TcpKissTransport(CloneTnc(tnc));
+        var clone = CloneTnc(tnc);
+        IKissTransport transport = tnc.Mode switch
+        {
+            TncMode.SerialKiss => new SerialKissTransport(clone),
+            TncMode.BluetoothKiss => new BluetoothKissTransport(clone),
+            _ => new TcpKissTransport(clone)
+        };
 
         _endpoint = transport.EndpointDescription;
         // Refresh status text with the concrete endpoint while still Connecting (no state change).
@@ -277,9 +281,14 @@ public sealed class KissTncService : IKissTncService
     }
 
     private static string DescribeEndpoint(TncSettings tnc) =>
-        tnc.Mode == TncMode.SerialKiss
-            ? $"{tnc.ComPort}@{tnc.BaudRate}"
-            : $"{tnc.Host}:{tnc.Port}";
+        tnc.Mode switch
+        {
+            TncMode.SerialKiss => $"{tnc.ComPort}@{tnc.BaudRate}",
+            TncMode.BluetoothKiss => string.IsNullOrWhiteSpace(tnc.BluetoothDeviceName)
+                ? $"bt:{tnc.BluetoothAddress}"
+                : $"bt:{tnc.BluetoothDeviceName}",
+            _ => $"{tnc.Host}:{tnc.Port}"
+        };
 
     private static TncSettings CloneTnc(TncSettings src) => new()
     {
@@ -296,7 +305,9 @@ public sealed class KissTncService : IKissTncService
         StopBits = src.StopBits,
         FlowControl = src.FlowControl,
         RfSpeed = src.RfSpeed,
-        EolChar = src.EolChar
+        EolChar = src.EolChar,
+        BluetoothAddress = src.BluetoothAddress,
+        BluetoothDeviceName = src.BluetoothDeviceName
     };
 
     public async ValueTask DisposeAsync() => await DisconnectAsync().ConfigureAwait(false);

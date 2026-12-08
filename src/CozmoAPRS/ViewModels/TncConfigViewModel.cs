@@ -1,13 +1,17 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Services;
+using CozmoAPRS.Services.Tnc;
 
 namespace CozmoAPRS.ViewModels;
 
 public partial class TncConfigViewModel : ViewModelBase
 {
     private readonly SettingsService _settings;
+    private readonly IBluetoothDeviceCatalog _bluetoothDevices;
+    private bool _suppressBluetoothSelectionSync;
 
     [ObservableProperty]
     private TncMode _mode = TncMode.NetworkKiss;
@@ -52,10 +56,23 @@ public partial class TncConfigViewModel : ViewModelBase
     private EolCharOption _eolChar = EolCharOption.CR;
 
     [ObservableProperty]
+    private string _bluetoothAddress = string.Empty;
+
+    [ObservableProperty]
+    private string _bluetoothDeviceName = string.Empty;
+
+    [ObservableProperty]
+    private BluetoothDeviceInfo? _selectedBluetoothDevice;
+
+    [ObservableProperty]
+    private string? _bluetoothStatus;
+
+    [ObservableProperty]
     private string? _validationError;
 
     public ObservableCollection<int> BaudRates { get; } = new(TncSettings.CommonBaudRates);
     public ObservableCollection<int> RfSpeeds { get; } = new(TncSettings.RfSpeeds);
+    public ObservableCollection<BluetoothDeviceInfo> BluetoothDevices { get; } = new();
     public Array ParityOptions { get; } = Enum.GetValues(typeof(SerialParityOption));
     public Array FlowControlOptions { get; } = Enum.GetValues(typeof(SerialFlowControlOption));
     public Array EolOptions { get; } = Enum.GetValues(typeof(EolCharOption));
@@ -63,17 +80,46 @@ public partial class TncConfigViewModel : ViewModelBase
 
     public bool IsNetworkMode => Mode == TncMode.NetworkKiss;
     public bool IsSerialMode => Mode == TncMode.SerialKiss;
+    public bool IsBluetoothMode => Mode == TncMode.BluetoothKiss;
 
     public TncConfigViewModel(SettingsService settings)
+        : this(settings, new BluetoothDeviceCatalog())
+    {
+    }
+
+    public TncConfigViewModel(SettingsService settings, IBluetoothDeviceCatalog bluetoothDevices)
     {
         _settings = settings;
+        _bluetoothDevices = bluetoothDevices;
         LoadFrom(settings.Current.Tnc);
+        if (Mode == TncMode.BluetoothKiss)
+            RefreshBluetoothDevices();
     }
 
     partial void OnModeChanged(TncMode value)
     {
         OnPropertyChanged(nameof(IsNetworkMode));
         OnPropertyChanged(nameof(IsSerialMode));
+        OnPropertyChanged(nameof(IsBluetoothMode));
+        if (value == TncMode.BluetoothKiss && BluetoothDevices.Count == 0)
+            RefreshBluetoothDevices();
+    }
+
+    partial void OnSelectedBluetoothDeviceChanged(BluetoothDeviceInfo? value)
+    {
+        if (_suppressBluetoothSelectionSync || value is null)
+            return;
+
+        BluetoothAddress = value.Address;
+        BluetoothDeviceName = value.Name;
+    }
+
+    partial void OnBluetoothAddressChanged(string value)
+    {
+        if (_suppressBluetoothSelectionSync)
+            return;
+
+        SyncSelectionFromAddress(value);
     }
 
     private void LoadFrom(TncSettings tnc)
@@ -92,6 +138,78 @@ public partial class TncConfigViewModel : ViewModelBase
         FlowControl = tnc.FlowControl;
         RfSpeed = tnc.RfSpeed;
         EolChar = tnc.EolChar;
+        BluetoothAddress = tnc.BluetoothAddress ?? string.Empty;
+        BluetoothDeviceName = tnc.BluetoothDeviceName ?? string.Empty;
+    }
+
+    [RelayCommand]
+    private void RefreshBluetoothDevices()
+    {
+        BluetoothStatus = "Scanning paired / nearby devices…";
+        IReadOnlyList<BluetoothDeviceInfo> listed;
+        try
+        {
+            listed = _bluetoothDevices.ListDevices();
+        }
+        catch (Exception ex)
+        {
+            BluetoothStatus = $"Bluetooth scan failed: {ex.Message}";
+            return;
+        }
+
+        var previousAddress = BluetoothAddress;
+        _suppressBluetoothSelectionSync = true;
+        try
+        {
+            BluetoothDevices.Clear();
+            foreach (var d in listed)
+                BluetoothDevices.Add(d);
+
+            // Keep a saved device visible even if the radio scan missed it.
+            if (!string.IsNullOrWhiteSpace(previousAddress) &&
+                !BluetoothDevices.Any(d =>
+                    string.Equals(d.Address, previousAddress, StringComparison.OrdinalIgnoreCase)))
+            {
+                BluetoothDevices.Insert(0, new BluetoothDeviceInfo
+                {
+                    Address = previousAddress.Trim().ToUpperInvariant(),
+                    Name = string.IsNullOrWhiteSpace(BluetoothDeviceName)
+                        ? previousAddress.Trim()
+                        : BluetoothDeviceName.Trim(),
+                    IsPaired = true
+                });
+            }
+
+            SyncSelectionFromAddress(previousAddress);
+        }
+        finally
+        {
+            _suppressBluetoothSelectionSync = false;
+        }
+
+        BluetoothStatus = BluetoothDevices.Count == 0
+            ? "No Bluetooth devices found. Pair the TNC in Windows Settings, then Refresh."
+            : $"{BluetoothDevices.Count} device(s). Select one, or paste its address.";
+    }
+
+    private void SyncSelectionFromAddress(string? address)
+    {
+        _suppressBluetoothSelectionSync = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                SelectedBluetoothDevice = null;
+                return;
+            }
+
+            SelectedBluetoothDevice = BluetoothDevices.FirstOrDefault(d =>
+                string.Equals(d.Address, address.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            _suppressBluetoothSelectionSync = false;
+        }
     }
 
     public bool TryApply(out string? error)
@@ -113,11 +231,23 @@ public partial class TncConfigViewModel : ViewModelBase
                 return false;
             }
         }
-        else if (string.IsNullOrWhiteSpace(ComPort))
+        else if (Mode == TncMode.SerialKiss)
         {
-            error = "COM port is required for Serial KISS.";
-            ValidationError = error;
-            return false;
+            if (string.IsNullOrWhiteSpace(ComPort))
+            {
+                error = "COM port is required for Serial KISS.";
+                ValidationError = error;
+                return false;
+            }
+        }
+        else if (Mode == TncMode.BluetoothKiss)
+        {
+            if (string.IsNullOrWhiteSpace(BluetoothAddress))
+            {
+                error = "Select a Bluetooth TNC or enter its address.";
+                ValidationError = error;
+                return false;
+            }
         }
 
         var tnc = _settings.Current.Tnc;
@@ -135,6 +265,8 @@ public partial class TncConfigViewModel : ViewModelBase
         tnc.FlowControl = FlowControl;
         tnc.RfSpeed = RfSpeed;
         tnc.EolChar = EolChar;
+        tnc.BluetoothAddress = BluetoothAddress.Trim().ToUpperInvariant();
+        tnc.BluetoothDeviceName = BluetoothDeviceName.Trim();
         _settings.Save();
         error = null;
         return true;

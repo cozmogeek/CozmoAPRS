@@ -3,7 +3,9 @@ namespace CozmoAPRS.Models.Settings;
 public enum TncMode
 {
     NetworkKiss,
-    SerialKiss
+    SerialKiss,
+    /// <summary>Bluetooth Classic RFCOMM / SPP KISS (same byte stream as serial).</summary>
+    BluetoothKiss
 }
 
 public enum SerialParityOption
@@ -51,6 +53,13 @@ public sealed class TncSettings
     public SerialFlowControlOption FlowControl { get; set; } = SerialFlowControlOption.Hardware;
     public int RfSpeed { get; set; } = 1200;
     public EolCharOption EolChar { get; set; } = EolCharOption.CR;
+
+    // Bluetooth Classic SPP / RFCOMM KISS
+    /// <summary>Bluetooth device address (e.g. <c>AA:BB:CC:DD:EE:FF</c>).</summary>
+    public string BluetoothAddress { get; set; } = string.Empty;
+
+    /// <summary>Friendly name for UI (optional; address is authoritative).</summary>
+    public string BluetoothDeviceName { get; set; } = string.Empty;
 
     public static IReadOnlyList<int> CommonBaudRates { get; } =
         [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];

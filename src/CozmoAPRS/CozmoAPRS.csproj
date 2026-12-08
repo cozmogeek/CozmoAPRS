@@ -30,6 +30,7 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="InTheHand.Net.Bluetooth" Version="4.1.44" />
     <PackageReference Include="System.IO.Ports" Version="10.0.14" />
     <PackageReference Include="System.Windows.Extensions" Version="10.0.0" />
     <PackageReference Include="YamlDotNet" Version="18.1.0" />

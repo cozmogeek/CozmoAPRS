@@ -73,6 +73,43 @@
                     </StackPanel>
                 </Border>
 
+                <Border IsVisible="{Binding IsBluetoothMode}"
+                        Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Bluetooth KISS (Classic SPP / RFCOMM)" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.8"
+                                   FontSize="12"
+                                   Text="Uses the same KISS byte stream as Serial. Pair the TNC in Windows Bluetooth settings first (e.g. Mobilinkd, DigiRig BT). BLE GATT TNCs are not supported yet." />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Refresh"
+                                    Margin="8,0,0,0"
+                                    Command="{Binding RefreshBluetoothDevicesCommand}" />
+                            <ComboBox ItemsSource="{Binding BluetoothDevices}"
+                                      SelectedItem="{Binding SelectedBluetoothDevice}"
+                                      HorizontalAlignment="Stretch"
+                                      PlaceholderText="Select paired TNC…" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding BluetoothStatus}"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   IsVisible="{Binding BluetoothStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="Bluetooth address" />
+                        <TextBox Text="{Binding BluetoothAddress}"
+                                 PlaceholderText="AA:BB:CC:DD:EE:FF" />
+                        <TextBlock Text="Device name" />
+                        <TextBox Text="{Binding BluetoothDeviceName}"
+                                 PlaceholderText="Optional label" />
+                        <TextBlock Text="KISS TX Port" />
+                        <NumericUpDown Minimum="0" Maximum="15" Value="{Binding KissTxPort}" />
+                    </StackPanel>
+                </Border>
+
                 <Border Background="#222"
                         CornerRadius="6"
                         Padding="12"
