@@ -43,8 +43,12 @@
                             Orientation="Horizontal"
                             Spacing="8"
                             HorizontalAlignment="Right">
-                    <Button Content="Send" Width="90" Click="OnSendClick" />
-                    <Button Content="Cancel" Width="90" Click="OnCancelClick" />
+                    <Button x:Name="SendButton"
+                            Content="Send"
+                            Width="90"
+                            IsDefault="True"
+                            Click="OnSendClick" />
+                    <Button Content="Cancel" Width="90" IsCancel="True" Click="OnCancelClick" />
                 </StackPanel>
             </Grid>
         </StackPanel>
@@ -68,7 +72,8 @@
                      MaxHeight="36"
                      Height="32"
                      TextWrapping="NoWrap"
-                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}" />
+                     MaxLength="{x:Static protocol:AprsCodec.MessageTextMaxLength}"
+                     KeyDown="OnBodyKeyDown" />
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0"
                            Opacity="0.7"

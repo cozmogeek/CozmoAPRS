@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using CozmoAPRS.ViewModels;
 
@@ -21,6 +22,15 @@ public partial class SendMessageWindow : Window
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close(false);
+
+    /// <summary>Enter in the body field activates Send (same as the default Send button).</summary>
+    private void OnBodyKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        e.Handled = true;
+        OnSendClick(SendButton, new RoutedEventArgs());
+    }
 
     private void OnInsertGridClick(object? sender, RoutedEventArgs e)
     {
