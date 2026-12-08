@@ -12,6 +12,8 @@ public partial class TncConfigViewModel : ViewModelBase
     private readonly SettingsService _settings;
     private readonly IBluetoothDeviceCatalog _bluetoothDevices;
     private bool _suppressBluetoothSelectionSync;
+    private bool _loadingSettings;
+    private int _bluetoothScanGeneration;
 
     [ObservableProperty]
     private TncMode _mode = TncMode.NetworkKiss;
@@ -68,6 +70,9 @@ public partial class TncConfigViewModel : ViewModelBase
     private string? _bluetoothStatus;
 
     [ObservableProperty]
+    private bool _isBluetoothScanning;
+
+    [ObservableProperty]
     private string? _validationError;
 
     public ObservableCollection<int> BaudRates { get; } = new(TncSettings.CommonBaudRates);
@@ -82,6 +87,12 @@ public partial class TncConfigViewModel : ViewModelBase
     public bool IsSerialMode => Mode == TncMode.SerialKiss;
     public bool IsBluetoothMode => Mode == TncMode.BluetoothKiss;
 
+    /// <summary>
+    /// Raised when a Bluetooth scan should show / hide the modal progress dialog.
+    /// View hosts subscribe; ViewModel never creates windows.
+    /// </summary>
+    public event EventHandler<bool>? BluetoothScanProgressChanged;
+
     public TncConfigViewModel(SettingsService settings)
         : this(settings, new BluetoothDeviceCatalog())
     {
@@ -92,8 +103,7 @@ public partial class TncConfigViewModel : ViewModelBase
         _settings = settings;
         _bluetoothDevices = bluetoothDevices;
         LoadFrom(settings.Current.Tnc);
-        if (Mode == TncMode.BluetoothKiss)
-            RefreshBluetoothDevices();
+        // Do not scan in the ctor — that freezes Avalonia. Window Opened / mode change kick off async refresh.
     }
 
     partial void OnModeChanged(TncMode value)
@@ -101,8 +111,12 @@ public partial class TncConfigViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsNetworkMode));
         OnPropertyChanged(nameof(IsSerialMode));
         OnPropertyChanged(nameof(IsBluetoothMode));
-        if (value == TncMode.BluetoothKiss && BluetoothDevices.Count == 0)
-            RefreshBluetoothDevices();
+        // Skip while LoadFrom assigns Mode — Opened on the window starts the first scan with a progress dialog.
+        if (!_loadingSettings &&
+            value == TncMode.BluetoothKiss &&
+            BluetoothDevices.Count == 0 &&
+            !IsBluetoothScanning)
+            _ = RefreshBluetoothDevicesAsync();
     }
 
     partial void OnSelectedBluetoothDeviceChanged(BluetoothDeviceInfo? value)
@@ -124,39 +138,80 @@ public partial class TncConfigViewModel : ViewModelBase
 
     private void LoadFrom(TncSettings tnc)
     {
-        Mode = tnc.Mode;
-        Host = tnc.Host;
-        Port = tnc.Port;
-        KissTxPort = tnc.KissTxPort;
-        AutoReconnect = tnc.AutoReconnect;
-        ReconnectDelaySeconds = Math.Clamp(tnc.ReconnectDelaySeconds, 0, 3600);
-        ComPort = tnc.ComPort;
-        BaudRate = tnc.BaudRate;
-        DataBits = tnc.DataBits;
-        Parity = tnc.Parity;
-        StopBits = tnc.StopBits;
-        FlowControl = tnc.FlowControl;
-        RfSpeed = tnc.RfSpeed;
-        EolChar = tnc.EolChar;
-        BluetoothAddress = tnc.BluetoothAddress ?? string.Empty;
-        BluetoothDeviceName = tnc.BluetoothDeviceName ?? string.Empty;
+        _loadingSettings = true;
+        try
+        {
+            Mode = tnc.Mode;
+            Host = tnc.Host;
+            Port = tnc.Port;
+            KissTxPort = tnc.KissTxPort;
+            AutoReconnect = tnc.AutoReconnect;
+            ReconnectDelaySeconds = Math.Clamp(tnc.ReconnectDelaySeconds, 0, 3600);
+            ComPort = tnc.ComPort;
+            BaudRate = tnc.BaudRate;
+            DataBits = tnc.DataBits;
+            Parity = tnc.Parity;
+            StopBits = tnc.StopBits;
+            FlowControl = tnc.FlowControl;
+            RfSpeed = tnc.RfSpeed;
+            EolChar = tnc.EolChar;
+            BluetoothAddress = tnc.BluetoothAddress ?? string.Empty;
+            BluetoothDeviceName = tnc.BluetoothDeviceName ?? string.Empty;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
     }
 
-    [RelayCommand]
-    private void RefreshBluetoothDevices()
+    private bool CanRefreshBluetoothDevices() => !IsBluetoothScanning;
+
+    [RelayCommand(CanExecute = nameof(CanRefreshBluetoothDevices))]
+    private async Task RefreshBluetoothDevicesAsync()
     {
+        if (IsBluetoothScanning)
+            return;
+
+        var generation = ++_bluetoothScanGeneration;
+        IsBluetoothScanning = true;
+        RefreshBluetoothDevicesCommand.NotifyCanExecuteChanged();
         BluetoothStatus = "Scanning paired / nearby devices…";
+        BluetoothScanProgressChanged?.Invoke(this, true);
+
+        // Let the progress dialog paint before radio I/O begins.
+        await Task.Yield();
+
         IReadOnlyList<BluetoothDeviceInfo> listed;
         try
         {
-            listed = _bluetoothDevices.ListDevices();
+            listed = await _bluetoothDevices.ListDevicesAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
+            if (generation != _bluetoothScanGeneration)
+                return;
+
             BluetoothStatus = $"Bluetooth scan failed: {ex.Message}";
+            FinishScanUi();
             return;
         }
 
+        if (generation != _bluetoothScanGeneration)
+            return;
+
+        ApplyBluetoothDeviceList(listed);
+        FinishScanUi();
+    }
+
+    private void FinishScanUi()
+    {
+        IsBluetoothScanning = false;
+        RefreshBluetoothDevicesCommand.NotifyCanExecuteChanged();
+        BluetoothScanProgressChanged?.Invoke(this, false);
+    }
+
+    private void ApplyBluetoothDeviceList(IReadOnlyList<BluetoothDeviceInfo> listed)
+    {
         var previousAddress = BluetoothAddress;
         _suppressBluetoothSelectionSync = true;
         try
@@ -215,6 +270,13 @@ public partial class TncConfigViewModel : ViewModelBase
     public bool TryApply(out string? error)
     {
         ValidationError = null;
+        if (IsBluetoothScanning)
+        {
+            error = "Wait for the Bluetooth search to finish.";
+            ValidationError = error;
+            return false;
+        }
+
         if (Mode == TncMode.NetworkKiss)
         {
             if (string.IsNullOrWhiteSpace(Host))

@@ -8,7 +8,7 @@ namespace CozmoAPRS.Tests;
 public class BluetoothKissTncTests
 {
     [Fact]
-    public void TryApply_BluetoothMode_RequiresAddress()
+    public async Task TryApply_BluetoothMode_RequiresAddress()
     {
         var settings = TestSettings.Create();
         var catalog = new FakeBluetoothCatalog([]);
@@ -17,13 +17,14 @@ public class BluetoothKissTncTests
             Mode = TncMode.BluetoothKiss,
             BluetoothAddress = string.Empty
         };
+        await WaitForScanIdleAsync(vm);
 
         Assert.False(vm.TryApply(out var error));
         Assert.Contains("Bluetooth", error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void TryApply_BluetoothMode_PersistsDeviceAndDoesNotRequireComPort()
+    public async Task TryApply_BluetoothMode_PersistsDeviceAndDoesNotRequireComPort()
     {
         var settings = TestSettings.Create();
         settings.Current.Tnc.ComPort = string.Empty;
@@ -45,6 +46,7 @@ public class BluetoothKissTncTests
             KissTxPort = 0,
             ComPort = string.Empty
         };
+        await WaitForScanIdleAsync(vm);
 
         Assert.True(vm.TryApply(out var error), error);
         Assert.Equal(TncMode.BluetoothKiss, settings.Current.Tnc.Mode);
@@ -69,7 +71,7 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
-    public void RefreshBluetoothDevices_SelectsSavedAddress()
+    public async Task RefreshBluetoothDevices_SelectsSavedAddress_AsyncOffUiPath()
     {
         var settings = TestSettings.Create();
         settings.Current.Tnc.Mode = TncMode.BluetoothKiss;
@@ -94,9 +96,34 @@ public class BluetoothKissTncTests
 
         var vm = new TncConfigViewModel(settings, catalog);
         Assert.Equal(TncMode.BluetoothKiss, vm.Mode);
+        Assert.Empty(vm.BluetoothDevices); // ctor no longer scans synchronously
+
+        var progressSignals = new List<bool>();
+        vm.BluetoothScanProgressChanged += (_, scanning) => progressSignals.Add(scanning);
+
+        await vm.RefreshBluetoothDevicesCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsBluetoothScanning);
+        Assert.Equal([true, false], progressSignals);
         Assert.NotNull(vm.SelectedBluetoothDevice);
         Assert.Equal("11:22:33:44:55:66", vm.SelectedBluetoothDevice!.Address);
         Assert.Equal(2, vm.BluetoothDevices.Count);
+        Assert.True(catalog.ListDevicesAsyncCallCount >= 1);
+    }
+
+    [Fact]
+    public void TryApply_BlocksWhileScanning()
+    {
+        var settings = TestSettings.Create();
+        var vm = new TncConfigViewModel(settings, new FakeBluetoothCatalog([]))
+        {
+            Mode = TncMode.BluetoothKiss,
+            BluetoothAddress = "AA:BB:CC:DD:EE:FF",
+            IsBluetoothScanning = true
+        };
+
+        Assert.False(vm.TryApply(out var error));
+        Assert.Contains("search", error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -126,6 +153,13 @@ public class BluetoothKissTncTests
         Assert.Contains("address", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    private static async Task WaitForScanIdleAsync(TncConfigViewModel vm)
+    {
+        for (var i = 0; i < 100 && vm.IsBluetoothScanning; i++)
+            await Task.Delay(10);
+        Assert.False(vm.IsBluetoothScanning);
+    }
+
     private sealed class FakeBluetoothCatalog : IBluetoothDeviceCatalog
     {
         private readonly IReadOnlyList<BluetoothDeviceInfo> _devices;
@@ -133,6 +167,15 @@ public class BluetoothKissTncTests
         public FakeBluetoothCatalog(IReadOnlyList<BluetoothDeviceInfo> devices) =>
             _devices = devices;
 
+        public int ListDevicesAsyncCallCount { get; private set; }
+
         public IReadOnlyList<BluetoothDeviceInfo> ListDevices() => _devices;
+
+        public Task<IReadOnlyList<BluetoothDeviceInfo>> ListDevicesAsync(
+            CancellationToken cancellationToken = default)
+        {
+            ListDevicesAsyncCallCount++;
+            return Task.FromResult(_devices);
+        }
     }
 }

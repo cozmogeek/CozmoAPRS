@@ -8,6 +8,10 @@ namespace CozmoAPRS.Services.Tnc;
 /// </summary>
 public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
 {
+    public Task<IReadOnlyList<BluetoothDeviceInfo>> ListDevicesAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.Run(ListDevices, cancellationToken);
+
     public IReadOnlyList<BluetoothDeviceInfo> ListDevices()
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
@@ -16,6 +20,10 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
         try
         {
             using var client = new BluetoothClient();
+            // Keep inquiry short so Refresh finishes in a few seconds with a progress dialog.
+            try { client.InquiryLength = TimeSpan.FromSeconds(6); }
+            catch { /* optional on some platforms */ }
+
             var map = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var d in client.PairedDevices)
