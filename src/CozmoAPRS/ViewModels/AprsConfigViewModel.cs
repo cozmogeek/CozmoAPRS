@@ -16,6 +16,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _callsign = string.Empty;
 
     [ObservableProperty]
+    private string _gridsquare = string.Empty;
+
+    [ObservableProperty]
     private string _location = string.Empty;
 
     [ObservableProperty]
@@ -87,6 +90,7 @@ public partial class AprsConfigViewModel : ViewModelBase
     private void LoadFrom(AprsSettings aprs)
     {
         Callsign = aprs.Callsign;
+        Gridsquare = aprs.Gridsquare ?? string.Empty;
         Location = aprs.Location;
         BeaconComment = string.IsNullOrWhiteSpace(aprs.BeaconComment)
             ? "CozmoAPRS"
@@ -175,6 +179,13 @@ public partial class AprsConfigViewModel : ViewModelBase
             return false;
         }
 
+        if (!AprsSettings.IsValidGridsquare(Gridsquare))
+        {
+            error = "Gridsquare must be a 4-character Maidenhead field square (e.g. CN87).";
+            ValidationError = error;
+            return false;
+        }
+
         if (!string.IsNullOrWhiteSpace(Location) && !LooksLikeAprsLocation(Location))
         {
             error = "Location should be APRS-style coordinates (e.g. 4903.50N/07201.75W).";
@@ -217,6 +228,7 @@ public partial class AprsConfigViewModel : ViewModelBase
 
         var aprs = _settings.Current.Aprs;
         aprs.Callsign = Callsign.Trim().ToUpperInvariant();
+        aprs.Gridsquare = AprsSettings.NormalizeGridsquare(Gridsquare);
         aprs.SymbolTable = table.ToString();
         aprs.SymbolCode = code.ToString();
 

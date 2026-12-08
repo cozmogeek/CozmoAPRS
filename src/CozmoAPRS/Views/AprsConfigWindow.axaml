@@ -31,6 +31,20 @@
                          Text="{Binding Callsign, Mode=TwoWay}"
                          PlaceholderText="e.g. N0CALL" />
 
+                <TextBlock Text="Gridsquare (Maidenhead)"
+                           FontWeight="SemiBold"
+                           Margin="0,8,0,0" />
+                <TextBox Text="{Binding Gridsquare, Mode=TwoWay}"
+                         MaxLength="4"
+                         Width="88"
+                         HorizontalAlignment="Left"
+                         FontFamily="Consolas, Courier New, monospace"
+                         PlaceholderText="CN87"
+                         ToolTip.Tip="Optional 4-character Maidenhead field square: two letters A–R, two digits 0–9 (e.g. CN87)." />
+                <TextBlock Opacity="0.7"
+                           FontSize="12"
+                           Text="4 characters: A–R, A–R, 0–9, 0–9 (e.g. CN87). Leave blank if unused." />
+
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,8,0,0">
                     <StackPanel Grid.Column="0" Spacing="6">
                         <TextBlock Text="GPS / Location (APRS coordinates)" FontWeight="SemiBold" />

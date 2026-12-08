@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using CozmoAPRS.Protocol;
 
 namespace CozmoAPRS.Models.Settings;
@@ -7,6 +8,11 @@ namespace CozmoAPRS.Models.Settings;
 public sealed class AprsSettings
 {
     public string Callsign { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional 4-character Maidenhead field square (e.g. <c>CN87</c>): two letters A–R, two digits 0–9.
+    /// </summary>
+    public string Gridsquare { get; set; } = string.Empty;
 
     /// <summary>
     /// APRS uncompressed GPS / position text used on beacon TX (e.g. <c>4903.50N/07201.75W</c>).
@@ -86,5 +92,26 @@ public sealed class AprsSettings
             c[0] is not ('|' or '~' or '{' or '}'))
             return c[0];
         return AprsCodec.DefaultSymbolCode;
+    }
+
+    private static readonly Regex MaidenheadFieldSquare =
+        new(@"^[A-R]{2}[0-9]{2}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    /// <summary>
+    /// True when empty/whitespace, or a valid 4-character Maidenhead field square (e.g. <c>CN87</c>).
+    /// </summary>
+    public static bool IsValidGridsquare(string? gridsquare)
+    {
+        if (string.IsNullOrWhiteSpace(gridsquare))
+            return true;
+        return MaidenheadFieldSquare.IsMatch(gridsquare.Trim());
+    }
+
+    /// <summary>Normalize to uppercase 4-char square, or empty when blank.</summary>
+    public static string NormalizeGridsquare(string? gridsquare)
+    {
+        if (string.IsNullOrWhiteSpace(gridsquare))
+            return string.Empty;
+        return gridsquare.Trim().ToUpperInvariant();
     }
 }
