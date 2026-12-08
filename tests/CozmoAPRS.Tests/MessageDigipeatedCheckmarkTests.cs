@@ -290,6 +290,87 @@ public class MessageDigipeatedCheckmarkTests
         }
     }
 
+    [Fact]
+    public void BackfillDigipeatedFlags_MarksSentFromStoredOwnEcho()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "cozmoaprs-digi-backfill-" + Guid.NewGuid() + ".json");
+        try
+        {
+            var store = new MessageStoreService(path);
+            store.Save(new MessageStoreData
+            {
+                Messages =
+                [
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "KO6MBI",
+                        Body = "Hello",
+                        MessageId = "90",
+                        IsOutgoing = true,
+                        Digipeated = false, // pre-feature Sent
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:00Z")
+                    },
+                    // Own digi echo kept in MessageStore (not an Inbox row).
+                    new AprsMessage
+                    {
+                        FromCallsign = "N0CALL",
+                        ToCallsign = "KO6MBI",
+                        Body = "Hello",
+                        MessageId = "90",
+                        IsOutgoing = false,
+                        HeardDirect = false,
+                        DigipeaterPath = "RS0ISS*",
+                        TimestampUtc = DateTimeOffset.Parse("2026-12-07T12:00:08Z")
+                    }
+                ]
+            });
+
+            var settings = TestSettings.Create();
+            settings.Current.Aprs.Callsign = "N0CALL";
+            var messages = new MessageService(settings, new KissTncService(settings), new AprsIsService(settings), store);
+
+            Assert.Equal(2, messages.Messages.Count);
+            var sent = messages.Messages.Single(m => m.IsOutgoing);
+            Assert.True(sent.Digipeated);
+
+            // Backfill is written back so yellow ✓ survives later reloads without the echo.
+            var reloaded = store.Load();
+            Assert.NotNull(reloaded);
+            Assert.True(reloaded!.Messages.Single(m => m.IsOutgoing).Digipeated);
+        }
+        finally
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void BackfillDigipeatedFlags_DoesNotClearWhenEchoMissing()
+    {
+        var messages = CreateService();
+        var sent = AddSent(messages, "KO6MBI", "Hello", "90", "2026-12-07T12:00:00Z");
+        sent.Digipeated = true;
+
+        Assert.Equal(0, messages.BackfillDigipeatedFlags());
+        Assert.True(sent.Digipeated);
+    }
+
+    [Fact]
+    public void OwnDigiEcho_IsRetentionUnprotected_ButKeptInStoreUntilTrim()
+    {
+        var messages = CreateService();
+        var echo = OwnDigiEcho(
+            to: "KO6MBI",
+            body: "Hello",
+            messageId: "90",
+            heardAt: "2026-12-07T12:00:05Z",
+            path: "RS0ISS*");
+        Assert.False(messages.IsRetentionProtected(echo));
+        Assert.True(messages.InvolvesOwnCallsign(echo));
+    }
+
     private static void UpsertTraffic(MainViewModel vm, object item)
     {
         var method = typeof(MainViewModel).GetMethod(
