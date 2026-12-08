@@ -46,7 +46,7 @@ public class TrafficListLayoutTests
             var services = new AppServices(settings, tnc, aprsIs, messages);
             var vm = new MainViewModel(services);
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             Assert.NotEmpty(direct.Children);
             Assert.All(direct.Children, c =>
             {
@@ -129,7 +129,7 @@ public class TrafficListLayoutTests
             var messages = new MessageService(settings, tnc, aprsIs, store);
             var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             Assert.Single(direct.Children);
             Assert.Equal("W1AW", direct.Children[0].Callsign);
             vm.SelectedNode = direct.Children[0];

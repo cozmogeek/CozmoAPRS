@@ -157,7 +157,7 @@
                 <CheckBox Content="Send message acknowledgements"
                           IsChecked="{Binding SendMessageAcknowledgements}"
                           Margin="0,8,0,0"
-                          ToolTip.Tip="When enabled, reply once with APRS ackNNNN (same ID) to each Direct Inbox message that includes a message ID. Requires TNC connected. Never acks received ack/rej packets." />
+                          ToolTip.Tip="When enabled, reply once with APRS ackNNNN (same ID) to each Inbox message that includes a message ID. Requires TNC connected. Never acks received ack/rej packets." />
 
                 <TextBlock Text="Retry settings" FontWeight="SemiBold" Margin="0,12,0,0" />
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="12">

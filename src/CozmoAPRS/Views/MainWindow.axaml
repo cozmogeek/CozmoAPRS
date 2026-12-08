@@ -279,7 +279,8 @@
                                          SelectedItem="{Binding SelectedTrafficItem}"
                                          Background="Transparent"
                                          BorderThickness="0"
-                                         PointerPressed="OnTrafficListPointerPressed">
+                                         PointerPressed="OnTrafficListPointerPressed"
+                                         DoubleTapped="OnTrafficListDoubleTapped">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TrafficListItemViewModel">
                                             <!-- Transparent Border for full-row hit testing; Re-send also via ListBox right-click handler. -->

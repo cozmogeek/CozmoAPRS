@@ -37,7 +37,7 @@ public class DirectInboxReplyTests
             var messages = new MessageService(settings, tnc, aprsIs, store);
             var vm = new MainViewModel(new AppServices(settings, tnc, aprsIs, messages));
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             var w1aw = direct.Children.Single(c => c.Callsign == "W1AW");
             vm.SelectedNode = w1aw;
 

@@ -360,6 +360,20 @@ public partial class MainWindow : Window
         await vm.OpenMessageForCallsignCommand.ExecuteAsync(this);
     }
 
+    private async void OnTrafficListDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var item = ResolveTrafficListItemFromVisual(e.Source) ?? vm.SelectedTrafficItem;
+        if (item is null)
+            return;
+
+        vm.SelectedTrafficItem = item;
+        await vm.ReplyToTrafficRowAsync(this, item);
+        e.Handled = true;
+    }
+
     private static TrafficListItemViewModel? ResolveTrafficListItemFromVisual(object? source)
     {
         for (Visual? v = source as Visual; v is not null; v = v.GetVisualParent())

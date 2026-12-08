@@ -113,7 +113,7 @@ public class OutboxResendTests
             var txRow = vm.TrafficListItems.Single();
             Assert.True(vm.CanResendOutboxMessage(txRow));
 
-            var direct = vm.RootNodes.First(n => n.Title == "Direct Inbox");
+            var direct = vm.RootNodes.First(n => n.Title == "Inbox");
             var directW1aw = direct.Children.Single(c => c.Callsign == "W1AW");
             Assert.False(directW1aw.CanResendLast);
             vm.SelectedNode = directW1aw;

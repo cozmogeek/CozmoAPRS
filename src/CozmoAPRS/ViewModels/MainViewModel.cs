@@ -148,16 +148,16 @@ public partial class MainViewModel : ViewModelBase
     {
         _services = services;
 
-        _directInbox = new TreeNodeViewModel { Title = "Direct Inbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Direct Inbox" };
-        _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true, StableKey = "group|Messages" };
+        _directInbox = new TreeNodeViewModel { Title = "Inbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Inbox" };
         // Selectable leaf root: all To=CQ traffic lives here (not under a callsign "CQ" child).
         _cqRoot = new TreeNodeViewModel { Title = "CQ", NodeKind = "cq", IsExpanded = false, StableKey = "cq", Callsign = "CQ" };
+        _messagesRoot = new TreeNodeViewModel { Title = "Messages", NodeKind = "group", IsExpanded = true, StableKey = "group|Messages" };
         _beaconsRoot = new TreeNodeViewModel { Title = "Beacons", NodeKind = "group", IsExpanded = true, StableKey = "group|Beacons" };
         _outboxRoot = new TreeNodeViewModel { Title = "Outbox", NodeKind = "group", IsExpanded = true, StableKey = "group|Outbox" };
 
         RootNodes.Add(_directInbox);
-        RootNodes.Add(_messagesRoot);
         RootNodes.Add(_cqRoot);
+        RootNodes.Add(_messagesRoot);
         RootNodes.Add(_beaconsRoot);
         RootNodes.Add(_outboxRoot);
 
@@ -840,6 +840,28 @@ public partial class MainViewModel : ViewModelBase
     private async Task ReplyAsync(Window? owner)
     {
         await ShowSendMessageAsync(owner, ReplyCallsign);
+    }
+
+    /// <summary>
+    /// Callsign to prefill when double-clicking a traffic list row: message sender (From),
+    /// or the counterpart To for own TX; beacon callsign for beacons.
+    /// </summary>
+    public static string? ResolveReplyToForTrafficRow(TrafficListItemViewModel? item) =>
+        item?.Payload switch
+        {
+            AprsMessage { IsOutgoing: true } m => m.ToCallsign,
+            AprsMessage m => m.FromCallsign,
+            AprsBeacon b => b.Callsign,
+            _ => null
+        };
+
+    /// <summary>Open Send Message with To=sender for the given traffic list row.</summary>
+    public async Task ReplyToTrafficRowAsync(Window? owner, TrafficListItemViewModel? item)
+    {
+        var to = ResolveReplyToForTrafficRow(item);
+        if (string.IsNullOrWhiteSpace(to))
+            return;
+        await ShowSendMessageAsync(owner, to);
     }
 
     [RelayCommand]

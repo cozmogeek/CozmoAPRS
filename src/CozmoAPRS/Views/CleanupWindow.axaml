@@ -18,7 +18,7 @@
         </StackPanel>
 
         <StackPanel Spacing="12">
-            <TextBlock Text="Remove traffic from the tree. Message cleanup keeps anything to or from your callsign (Direct Inbox, Outbox / Sent, and RF echoes of your own TX)."
+            <TextBlock Text="Remove traffic from the tree. Message cleanup keeps anything to or from your callsign (Inbox, Outbox / Sent, and RF echoes of your own TX)."
                        TextWrapping="Wrap"
                        Opacity="0.85" />
 

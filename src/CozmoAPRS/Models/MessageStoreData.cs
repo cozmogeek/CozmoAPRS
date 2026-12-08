@@ -1,6 +1,6 @@
 namespace CozmoAPRS.Models;
 
-/// <summary>On-disk snapshot of messaging UI state (Direct Inbox / Messages / Beacons / Outbox / history).</summary>
+/// <summary>On-disk snapshot of messaging UI state (Inbox / CQ / Messages / Beacons / Outbox / history).</summary>
 public sealed class MessageStoreData
 {
     public int SchemaVersion { get; set; } = 1;
