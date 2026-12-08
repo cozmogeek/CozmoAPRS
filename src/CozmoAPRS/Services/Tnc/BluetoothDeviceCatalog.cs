@@ -3,8 +3,9 @@ using InTheHand.Net.Sockets;
 namespace CozmoAPRS.Services.Tnc;
 
 /// <summary>
-/// Bluetooth Classic device list via InTheHand (RFCOMM/SPP). Prefer paired devices so the
-/// Settings picker works without a long inquiry scan.
+/// Bluetooth Classic device list for KISS SPP/RFCOMM.
+/// On Windows, remembered/paired devices come from the Win32 Bluetooth device cache
+/// (no inquiry required). A short discovery pass then adds nearby unpaired devices.
 /// </summary>
 public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
 {
@@ -14,45 +15,77 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
 
     public IReadOnlyList<BluetoothDeviceInfo> ListDevices()
     {
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+        var map = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
+
+        if (OperatingSystem.IsWindows())
+            AddWindowsKnownDevices(map);
+        else if (!OperatingSystem.IsLinux())
             return [];
 
+        // InTheHand PairedDevices as a second source (covers Linux; also merges any
+        // Windows paired entries the Win32 search missed).
         try
         {
             using var client = new BluetoothClient();
-            // Keep inquiry short so Refresh finishes in a few seconds with a progress dialog.
             try { client.InquiryLength = TimeSpan.FromSeconds(6); }
-            catch { /* optional on some platforms */ }
+            catch { /* optional */ }
 
-            var map = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var d in client.PairedDevices)
-                TryAdd(map, d, paired: true);
-
-            // Brief discovery helps surface unpaired TNCs; ignore failures (radio off, etc.).
             try
             {
-                foreach (var d in client.DiscoverDevices(8))
-                    TryAdd(map, d, paired: false);
+                foreach (var d in client.PairedDevices)
+                    TryAddInTheHand(map, d, paired: true);
             }
             catch
             {
-                // paired list alone is enough for typical use
+                // known-device list may already be populated
             }
 
-            return map.Values
-                .OrderByDescending(d => d.IsPaired)
-                .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(d => d.Address, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            // Nearby inquiry — does not replace remembered/paired entries.
+            try
+            {
+                foreach (var d in client.DiscoverDevices(8))
+                    TryAddInTheHand(map, d, paired: false);
+            }
+            catch
+            {
+                // paired/remembered list alone is enough for typical use
+            }
         }
         catch
         {
-            return [];
+            // If the radio stack is unavailable, still return whatever known devices we collected.
+        }
+
+        return map.Values
+            .OrderByDescending(d => d.IsPaired)
+            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(d => d.Address, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static void AddWindowsKnownDevices(IDictionary<string, BluetoothDeviceInfo> map)
+    {
+        try
+        {
+            foreach (var d in Win32BluetoothKnownDevices.ListRememberedAndPaired())
+            {
+                if (map.TryGetValue(d.Address, out var existing))
+                {
+                    if (d.IsPaired && !existing.IsPaired)
+                        map[d.Address] = d;
+                    continue;
+                }
+
+                map[d.Address] = d;
+            }
+        }
+        catch
+        {
+            // Fall through to InTheHand PairedDevices.
         }
     }
 
-    private static void TryAdd(
+    private static void TryAddInTheHand(
         IDictionary<string, BluetoothDeviceInfo> map,
         global::InTheHand.Net.Sockets.BluetoothDeviceInfo d,
         bool paired)
@@ -60,17 +93,20 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
         if (d is null)
             return;
 
-        string address;
-        try { address = d.DeviceAddress.ToString().ToUpperInvariant(); }
+        string raw;
+        try { raw = d.DeviceAddress.ToString(); }
         catch { return; }
 
+        var address = NormalizeAddress(raw);
         if (string.IsNullOrWhiteSpace(address))
             return;
 
         var name = string.IsNullOrWhiteSpace(d.DeviceName) ? address : d.DeviceName.Trim();
+        var isPaired = paired || d.Authenticated;
+
         if (map.TryGetValue(address, out var existing))
         {
-            if (paired && !existing.IsPaired)
+            if (isPaired && !existing.IsPaired)
             {
                 map[address] = new BluetoothDeviceInfo
                 {
@@ -86,7 +122,31 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
         {
             Address = address,
             Name = name,
-            IsPaired = paired || d.Authenticated
+            IsPaired = isPaired
         };
+    }
+
+    /// <summary>Normalize <c>9C139E9D8D55</c> / mixed forms to <c>AA:BB:CC:DD:EE:FF</c>.</summary>
+    public static string NormalizeAddress(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+
+        var hex = new string(raw.Where(Uri.IsHexDigit).ToArray());
+        if (hex.Length != 12)
+            return raw.Trim().ToUpperInvariant();
+
+        hex = hex.ToUpperInvariant();
+        return string.Create(17, hex, static (span, h) =>
+        {
+            var o = 0;
+            for (var i = 0; i < 12; i += 2)
+            {
+                span[o++] = h[i];
+                span[o++] = h[i + 1];
+                if (i < 10)
+                    span[o++] = ':';
+            }
+        });
     }
 }

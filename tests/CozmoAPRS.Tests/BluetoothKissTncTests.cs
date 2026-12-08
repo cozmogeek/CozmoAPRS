@@ -126,6 +126,15 @@ public class BluetoothKissTncTests
         Assert.Contains("search", error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("9C139E9D8D55", "9C:13:9E:9D:8D:55")]
+    [InlineData("9c:13:9e:9d:8d:55", "9C:13:9E:9D:8D:55")]
+    [InlineData("9C-13-9E-9D-8D-55", "9C:13:9E:9D:8D:55")]
+    public void NormalizeAddress_AcceptsWindowsAndColonForms(string raw, string expected)
+    {
+        Assert.Equal(expected, BluetoothDeviceCatalog.NormalizeAddress(raw));
+    }
+
     [Fact]
     public void BluetoothKissTransport_EndpointDescription_UsesNameAndAddress()
     {
