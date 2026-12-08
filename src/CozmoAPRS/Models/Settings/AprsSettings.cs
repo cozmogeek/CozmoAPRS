@@ -146,6 +146,21 @@ public sealed class AprsSettings
         return $"{msg} @ {grid}";
     }
 
+    /// <summary>
+    /// Tooltip explaining CQ TX format; includes a live example when message + grid are set.
+    /// </summary>
+    public static string BuildCqFormatToolTip(string? cqMessage, string? gridsquare)
+    {
+        const string format =
+            "Sends an APRS message To=CQ as: {message} @ {gridsquare}";
+        var msg = NormalizeCqMessage(cqMessage);
+        var grid = NormalizeGridsquare(gridsquare);
+        if (string.IsNullOrWhiteSpace(msg) || string.IsNullOrWhiteSpace(grid) || !IsValidGridsquare(grid))
+            return format + "\nExample: Listening for ISS @ CN87";
+
+        return format + "\nExample: " + BuildCqBody(msg, grid);
+    }
+
     /// <summary>True when callsign, non-empty CQ text, and valid non-empty gridsquare are set.</summary>
     public bool CanSendCq =>
         CanTransmit &&

@@ -25,6 +25,18 @@ public class CqSendTests
     }
 
     [Fact]
+    public void BuildCqFormatToolTip_IncludesLiveExampleWhenSet()
+    {
+        var empty = AprsSettings.BuildCqFormatToolTip("", "");
+        Assert.Contains("To=CQ", empty, StringComparison.Ordinal);
+        Assert.Contains("{message} @ {gridsquare}", empty, StringComparison.Ordinal);
+        Assert.Contains("Listening for ISS @ CN87", empty, StringComparison.Ordinal);
+
+        var live = AprsSettings.BuildCqFormatToolTip("Hello ISS", "cn87");
+        Assert.Contains("Hello ISS @ CN87", live, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CanSendCq_RequiresCallsignMessageAndGrid()
     {
         var aprs = new AprsSettings();

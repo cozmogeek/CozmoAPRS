@@ -16,10 +16,12 @@ public partial class AprsConfigViewModel : ViewModelBase
     private string _callsign = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CqMessageToolTip))]
     private string _gridsquare = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CqMessageLengthHint))]
+    [NotifyPropertyChangedFor(nameof(CqMessageToolTip))]
     private string _cqMessage = string.Empty;
 
     [ObservableProperty]
@@ -76,6 +78,9 @@ public partial class AprsConfigViewModel : ViewModelBase
     public string CqMessageLengthHint =>
         $"{CqMessage?.Length ?? 0}/{AprsSettings.CqMessageMaxLength} characters " +
         $"(leaves room for \" @ GRID\" within {AprsCodec.MessageTextMaxLength})";
+
+    public string CqMessageToolTip =>
+        AprsSettings.BuildCqFormatToolTip(CqMessage, Gridsquare) + " (F2).";
 
     public bool HasSymbolPreview => SymbolPreview is not null;
 

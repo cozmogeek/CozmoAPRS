@@ -52,7 +52,7 @@
                 <TextBox Text="{Binding CqMessage, Mode=TwoWay}"
                          MaxLength="{x:Static settings:AprsSettings.CqMessageMaxLength}"
                          PlaceholderText="Listening for ISS"
-                         ToolTip.Tip="Sent as an APRS message To=CQ with ' @ GRID' appended (F2)." />
+                         ToolTip.Tip="{Binding CqMessageToolTip}" />
                 <TextBlock Opacity="0.7"
                            FontSize="12"
                            Text="{Binding CqMessageLengthHint}" />

@@ -112,7 +112,7 @@
                         ToolTip.Tip="Send position beacon (F1)" />
                 <Button Content="CQ (F2)"
                         Command="{Binding SendCqCommand}"
-                        ToolTip.Tip="Send APRS message To=CQ with configured CQ text @ gridsquare (F2)" />
+                        ToolTip.Tip="{Binding CqButtonToolTip}" />
                 <Button Content="Reply"
                         IsEnabled="{Binding CanReply}"
                         Command="{Binding ReplyCommand}"

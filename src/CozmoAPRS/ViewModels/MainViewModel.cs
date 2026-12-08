@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CozmoAPRS.Models;
+using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Protocol;
 using CozmoAPRS.Services;
 using CozmoAPRS.Views;
@@ -687,9 +688,20 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>True when CQ (F2) can run: callsign + CQ message + valid gridsquare.</summary>
     public bool CanSendCq => _services.Settings.Current.Aprs.CanSendCq;
 
+    /// <summary>Toolbar CQ tip: To=CQ as {message} @ {gridsquare}, with live example when set.</summary>
+    public string CqButtonToolTip
+    {
+        get
+        {
+            var aprs = _services.Settings.Current.Aprs;
+            return AprsSettings.BuildCqFormatToolTip(aprs.CqMessage, aprs.Gridsquare) + " (F2).";
+        }
+    }
+
     private void RefreshCanSendCq()
     {
         OnPropertyChanged(nameof(CanSendCq));
+        OnPropertyChanged(nameof(CqButtonToolTip));
         SendCqCommand.NotifyCanExecuteChanged();
     }
 
