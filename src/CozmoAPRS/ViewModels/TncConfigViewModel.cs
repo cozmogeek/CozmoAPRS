@@ -64,6 +64,9 @@ public partial class TncConfigViewModel : ViewModelBase
     private string _bluetoothDeviceName = string.Empty;
 
     [ObservableProperty]
+    private BluetoothLinkKind _bluetoothLink = BluetoothLinkKind.ClassicSpp;
+
+    [ObservableProperty]
     private BluetoothDeviceInfo? _selectedBluetoothDevice;
 
     [ObservableProperty]
@@ -103,7 +106,7 @@ public partial class TncConfigViewModel : ViewModelBase
         _settings = settings;
         _bluetoothDevices = bluetoothDevices;
         LoadFrom(settings.Current.Tnc);
-        // Do not scan in the ctor — that freezes Avalonia. Window Opened / mode change kick off async refresh.
+        // Never auto-scan here — Refresh is explicit so opening TNC Config stays instant.
     }
 
     partial void OnModeChanged(TncMode value)
@@ -111,12 +114,8 @@ public partial class TncConfigViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsNetworkMode));
         OnPropertyChanged(nameof(IsSerialMode));
         OnPropertyChanged(nameof(IsBluetoothMode));
-        // Skip while LoadFrom assigns Mode — Opened on the window starts the first scan with a progress dialog.
-        if (!_loadingSettings &&
-            value == TncMode.BluetoothKiss &&
-            BluetoothDevices.Count == 0 &&
-            !IsBluetoothScanning)
-            _ = RefreshBluetoothDevicesAsync();
+        if (!_loadingSettings && value == TncMode.BluetoothKiss && BluetoothDevices.Count == 0)
+            SeedSavedBluetoothDevice();
     }
 
     partial void OnSelectedBluetoothDeviceChanged(BluetoothDeviceInfo? value)
@@ -124,28 +123,9 @@ public partial class TncConfigViewModel : ViewModelBase
         if (_suppressBluetoothSelectionSync || value is null)
             return;
 
-        // BLE/GATT rows are visible but not usable for Classic SPP KISS.
-        if (!value.IsSelectable)
-        {
-            _suppressBluetoothSelectionSync = true;
-            try
-            {
-                SelectedBluetoothDevice = BluetoothDevices.FirstOrDefault(d =>
-                    d.IsSelectable &&
-                    string.Equals(d.Address, BluetoothAddress, StringComparison.OrdinalIgnoreCase));
-            }
-            finally
-            {
-                _suppressBluetoothSelectionSync = false;
-            }
-
-            BluetoothStatus =
-                $"“{value.Name}” is BLE/GATT — not supported. Choose a Classic SPP TNC (or paste its address).";
-            return;
-        }
-
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
+        BluetoothLink = value.Link;
     }
 
     partial void OnBluetoothAddressChanged(string value)
@@ -177,10 +157,51 @@ public partial class TncConfigViewModel : ViewModelBase
             EolChar = tnc.EolChar;
             BluetoothAddress = tnc.BluetoothAddress ?? string.Empty;
             BluetoothDeviceName = tnc.BluetoothDeviceName ?? string.Empty;
+            BluetoothLink = tnc.BluetoothLink;
         }
         finally
         {
             _loadingSettings = false;
+        }
+
+        if (Mode == TncMode.BluetoothKiss)
+            SeedSavedBluetoothDevice();
+    }
+
+    /// <summary>
+    /// Instantly show the saved Bluetooth device without a radio scan.
+    /// </summary>
+    private void SeedSavedBluetoothDevice()
+    {
+        _suppressBluetoothSelectionSync = true;
+        try
+        {
+            BluetoothDevices.Clear();
+            if (string.IsNullOrWhiteSpace(BluetoothAddress))
+            {
+                SelectedBluetoothDevice = null;
+                BluetoothStatus = "Click Refresh to scan for Classic SPP and BLE TNCs.";
+                return;
+            }
+
+            var seeded = new BluetoothDeviceInfo
+            {
+                Address = BluetoothDeviceCatalog.NormalizeAddress(BluetoothAddress),
+                Name = string.IsNullOrWhiteSpace(BluetoothDeviceName)
+                    ? BluetoothAddress.Trim()
+                    : BluetoothDeviceName.Trim(),
+                IsPaired = true,
+                Link = BluetoothLink
+            };
+            BluetoothDevices.Add(seeded);
+            SelectedBluetoothDevice = seeded;
+            BluetoothStatus = BluetoothLink == BluetoothLinkKind.BleGatt
+                ? "Saved BLE device ready. Click Refresh to rescan."
+                : "Saved device ready. Click Refresh to rescan.";
+        }
+        finally
+        {
+            _suppressBluetoothSelectionSync = false;
         }
     }
 
@@ -247,11 +268,12 @@ public partial class TncConfigViewModel : ViewModelBase
             {
                 BluetoothDevices.Insert(0, new BluetoothDeviceInfo
                 {
-                    Address = previousAddress.Trim().ToUpperInvariant(),
+                    Address = BluetoothDeviceCatalog.NormalizeAddress(previousAddress),
                     Name = string.IsNullOrWhiteSpace(BluetoothDeviceName)
                         ? previousAddress.Trim()
                         : BluetoothDeviceName.Trim(),
-                    IsPaired = true
+                    IsPaired = true,
+                    Link = BluetoothLink
                 });
             }
 
@@ -262,7 +284,7 @@ public partial class TncConfigViewModel : ViewModelBase
             _suppressBluetoothSelectionSync = false;
         }
 
-        var classic = BluetoothDevices.Count(d => d.IsSelectable);
+        var classic = BluetoothDevices.Count(d => d.Link == BluetoothLinkKind.ClassicSpp);
         var ble = BluetoothDevices.Count - classic;
         if (BluetoothDevices.Count == 0)
         {
@@ -271,7 +293,7 @@ public partial class TncConfigViewModel : ViewModelBase
         else if (ble > 0)
         {
             BluetoothStatus =
-                $"{classic} Classic SPP device(s), {ble} BLE (greyed — not supported). Select a Classic TNC, or paste its address.";
+                $"{classic} Classic SPP, {ble} BLE. Select a device (BLE uses GATT KISS), or paste an address.";
         }
         else
         {
@@ -290,10 +312,11 @@ public partial class TncConfigViewModel : ViewModelBase
                 return;
             }
 
-            // Prefer a Classic (selectable) match; never auto-select a BLE row.
-            SelectedBluetoothDevice = BluetoothDevices.FirstOrDefault(d =>
-                d.IsSelectable &&
+            var match = BluetoothDevices.FirstOrDefault(d =>
                 string.Equals(d.Address, address.Trim(), StringComparison.OrdinalIgnoreCase));
+            SelectedBluetoothDevice = match;
+            if (match is not null)
+                BluetoothLink = match.Link;
         }
         finally
         {
@@ -361,8 +384,9 @@ public partial class TncConfigViewModel : ViewModelBase
         tnc.FlowControl = FlowControl;
         tnc.RfSpeed = RfSpeed;
         tnc.EolChar = EolChar;
-        tnc.BluetoothAddress = BluetoothAddress.Trim().ToUpperInvariant();
+        tnc.BluetoothAddress = BluetoothDeviceCatalog.NormalizeAddress(BluetoothAddress);
         tnc.BluetoothDeviceName = BluetoothDeviceName.Trim();
+        tnc.BluetoothLink = BluetoothLink;
         _settings.Save();
         error = null;
         return true;

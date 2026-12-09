@@ -1,11 +1,10 @@
+using CozmoAPRS.Models.Settings;
 using InTheHand.Net.Sockets;
 
 namespace CozmoAPRS.Services.Tnc;
 
 /// <summary>
-/// Bluetooth device list for the TNC picker.
-/// Classic SPP/RFCOMM devices are selectable; BLE/GATT devices are included as
-/// greyed “not supported” rows so BLE-only radios are visible.
+/// Bluetooth device list for the TNC picker (Classic SPP and BLE GATT, both selectable).
 /// </summary>
 public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
 {
@@ -23,7 +22,7 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
                 foreach (var ble in await WindowsBleDeviceEnumerator.ListAsync(cancellationToken)
                              .ConfigureAwait(false))
                 {
-                    // Dual-mode: keep Classic selectable entry; only add BLE-only addresses.
+                    // Dual-mode: keep Classic entry; only add BLE-only addresses as BleGatt.
                     if (map.ContainsKey(ble.Address))
                         continue;
                     map[ble.Address] = ble;
@@ -102,13 +101,13 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
             Address = device.Address,
             Name = device.Name,
             IsPaired = device.IsPaired,
-            Transport = BluetoothTransportKind.ClassicSpp
+            Link = BluetoothLinkKind.ClassicSpp
         };
 
         if (map.TryGetValue(classic.Address, out var existing))
         {
             // Classic wins over BLE for the same address (dual-mode radios).
-            if (existing.Transport == BluetoothTransportKind.BleGatt ||
+            if (existing.Link == BluetoothLinkKind.BleGatt ||
                 (classic.IsPaired && !existing.IsPaired))
                 map[classic.Address] = classic;
             return;
@@ -139,13 +138,13 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
             Address = address,
             Name = name,
             IsPaired = paired || d.Authenticated,
-            Transport = BluetoothTransportKind.ClassicSpp
+            Link = BluetoothLinkKind.ClassicSpp
         });
     }
 
     private static List<BluetoothDeviceInfo> Sort(IEnumerable<BluetoothDeviceInfo> values) =>
         values
-            .OrderBy(d => d.Transport == BluetoothTransportKind.ClassicSpp ? 0 : 1)
+            .OrderBy(d => d.Link == BluetoothLinkKind.ClassicSpp ? 0 : 1)
             .ThenByDescending(d => d.IsPaired)
             .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(d => d.Address, StringComparer.OrdinalIgnoreCase)

@@ -96,6 +96,8 @@ public sealed class KissTncService : IKissTncService
         IKissTransport transport = tnc.Mode switch
         {
             TncMode.SerialKiss => new SerialKissTransport(clone),
+            TncMode.BluetoothKiss when tnc.BluetoothLink == BluetoothLinkKind.BleGatt
+                => new BluetoothBleKissTransport(clone),
             TncMode.BluetoothKiss => new BluetoothKissTransport(clone),
             _ => new TcpKissTransport(clone)
         };
@@ -284,6 +286,10 @@ public sealed class KissTncService : IKissTncService
         tnc.Mode switch
         {
             TncMode.SerialKiss => $"{tnc.ComPort}@{tnc.BaudRate}",
+            TncMode.BluetoothKiss when tnc.BluetoothLink == BluetoothLinkKind.BleGatt =>
+                string.IsNullOrWhiteSpace(tnc.BluetoothDeviceName)
+                    ? $"ble:{tnc.BluetoothAddress}"
+                    : $"ble:{tnc.BluetoothDeviceName}",
             TncMode.BluetoothKiss => string.IsNullOrWhiteSpace(tnc.BluetoothDeviceName)
                 ? $"bt:{tnc.BluetoothAddress}"
                 : $"bt:{tnc.BluetoothDeviceName}",
@@ -307,7 +313,8 @@ public sealed class KissTncService : IKissTncService
         RfSpeed = src.RfSpeed,
         EolChar = src.EolChar,
         BluetoothAddress = src.BluetoothAddress,
-        BluetoothDeviceName = src.BluetoothDeviceName
+        BluetoothDeviceName = src.BluetoothDeviceName,
+        BluetoothLink = src.BluetoothLink
     };
 
     public async ValueTask DisposeAsync() => await DisconnectAsync().ConfigureAwait(false);

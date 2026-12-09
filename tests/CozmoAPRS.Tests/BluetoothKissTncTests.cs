@@ -8,6 +8,49 @@ namespace CozmoAPRS.Tests;
 public class BluetoothKissTncTests
 {
     [Fact]
+    public void OpeningBluetoothMode_SeedsSavedDevice_WithoutScanning()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Tnc.Mode = TncMode.BluetoothKiss;
+        settings.Current.Tnc.BluetoothAddress = "50:F8:AD:6B:14:44";
+        settings.Current.Tnc.BluetoothDeviceName = "walkie-talkie";
+        settings.Current.Tnc.BluetoothLink = BluetoothLinkKind.BleGatt;
+
+        var catalog = new FakeBluetoothCatalog(
+        [
+            new BluetoothDeviceInfo
+            {
+                Address = "11:22:33:44:55:66",
+                Name = "ShouldNotAppearUntilRefresh",
+                IsPaired = true
+            }
+        ]);
+
+        var vm = new TncConfigViewModel(settings, catalog);
+
+        Assert.Equal(0, catalog.ListDevicesAsyncCallCount);
+        Assert.False(vm.IsBluetoothScanning);
+        Assert.Single(vm.BluetoothDevices);
+        Assert.Equal("50:F8:AD:6B:14:44", vm.SelectedBluetoothDevice?.Address);
+        Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
+        Assert.Contains("Saved", vm.BluetoothStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SwitchingToBluetoothMode_DoesNotAutoRefresh()
+    {
+        var settings = TestSettings.Create();
+        var catalog = new FakeBluetoothCatalog([]);
+        var vm = new TncConfigViewModel(settings, catalog);
+        Assert.Equal(TncMode.NetworkKiss, vm.Mode);
+
+        vm.Mode = TncMode.BluetoothKiss;
+
+        Assert.Equal(0, catalog.ListDevicesAsyncCallCount);
+        Assert.False(vm.IsBluetoothScanning);
+    }
+
+    [Fact]
     public async Task TryApply_BluetoothMode_RequiresAddress()
     {
         var settings = TestSettings.Create();
@@ -24,35 +67,26 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
-    public async Task TryApply_BluetoothMode_PersistsDeviceAndDoesNotRequireComPort()
+    public async Task TryApply_BluetoothMode_PersistsBleDevice()
     {
         var settings = TestSettings.Create();
         settings.Current.Tnc.ComPort = string.Empty;
-        var catalog = new FakeBluetoothCatalog(
-        [
-            new BluetoothDeviceInfo
-            {
-                Address = "11:22:33:44:55:66",
-                Name = "Mobilinkd TNC4",
-                IsPaired = true
-            }
-        ]);
-
+        var catalog = new FakeBluetoothCatalog([]);
         var vm = new TncConfigViewModel(settings, catalog)
         {
             Mode = TncMode.BluetoothKiss,
-            BluetoothAddress = "aa:bb:cc:dd:ee:ff",
-            BluetoothDeviceName = "DigiRig BT",
-            KissTxPort = 0,
+            BluetoothAddress = "50:f8:ad:6b:14:44",
+            BluetoothDeviceName = "walkie-talkie",
+            BluetoothLink = BluetoothLinkKind.BleGatt,
             ComPort = string.Empty
         };
         await WaitForScanIdleAsync(vm);
 
         Assert.True(vm.TryApply(out var error), error);
         Assert.Equal(TncMode.BluetoothKiss, settings.Current.Tnc.Mode);
-        Assert.Equal("AA:BB:CC:DD:EE:FF", settings.Current.Tnc.BluetoothAddress);
-        Assert.Equal("DigiRig BT", settings.Current.Tnc.BluetoothDeviceName);
-        Assert.True(string.IsNullOrEmpty(settings.Current.Tnc.ComPort));
+        Assert.Equal("50:F8:AD:6B:14:44", settings.Current.Tnc.BluetoothAddress);
+        Assert.Equal("walkie-talkie", settings.Current.Tnc.BluetoothDeviceName);
+        Assert.Equal(BluetoothLinkKind.BleGatt, settings.Current.Tnc.BluetoothLink);
     }
 
     [Fact]
@@ -96,7 +130,7 @@ public class BluetoothKissTncTests
 
         var vm = new TncConfigViewModel(settings, catalog);
         Assert.Equal(TncMode.BluetoothKiss, vm.Mode);
-        Assert.Empty(vm.BluetoothDevices); // ctor no longer scans synchronously
+        Assert.Single(vm.BluetoothDevices); // seeded saved device only
 
         var progressSignals = new List<bool>();
         vm.BluetoothScanProgressChanged += (_, scanning) => progressSignals.Add(scanning);
@@ -136,23 +170,23 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
-    public void BleDevice_DisplayLabel_MarksNotSupportedAndIsNotSelectable()
+    public void BleDevice_DisplayLabel_MarksBleAndIsSelectable()
     {
         var ble = new BluetoothDeviceInfo
         {
             Address = "50:F8:AD:6B:14:44",
             Name = "walkie-talkie",
             IsPaired = true,
-            Transport = BluetoothTransportKind.BleGatt
+            Link = BluetoothLinkKind.BleGatt
         };
 
-        Assert.False(ble.IsSelectable);
-        Assert.Contains(BluetoothDeviceInfo.BleUnsupportedSuffix, ble.DisplayLabel, StringComparison.Ordinal);
-        Assert.True(ble.DisplayOpacity < 1.0);
+        Assert.True(ble.IsBle);
+        Assert.Contains(BluetoothDeviceInfo.BleLabelSuffix, ble.DisplayLabel, StringComparison.Ordinal);
+        Assert.DoesNotContain("not supported", ble.DisplayLabel, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task SelectingBleDevice_IsRejected_KeepsClassicSelection()
+    public async Task SelectingBleDevice_PersistsBleLink()
     {
         var settings = TestSettings.Create();
         var classic = new BluetoothDeviceInfo
@@ -160,32 +194,30 @@ public class BluetoothKissTncTests
             Address = "11:22:33:44:55:66",
             Name = "Mobilinkd",
             IsPaired = true,
-            Transport = BluetoothTransportKind.ClassicSpp
+            Link = BluetoothLinkKind.ClassicSpp
         };
         var ble = new BluetoothDeviceInfo
         {
             Address = "50:F8:AD:6B:14:44",
             Name = "Radtel 950",
             IsPaired = true,
-            Transport = BluetoothTransportKind.BleGatt
+            Link = BluetoothLinkKind.BleGatt
         };
         var catalog = new FakeBluetoothCatalog([classic, ble]);
         var vm = new TncConfigViewModel(settings, catalog)
         {
-            Mode = TncMode.BluetoothKiss,
-            BluetoothAddress = classic.Address,
-            BluetoothDeviceName = classic.Name
+            Mode = TncMode.BluetoothKiss
         };
         await WaitForScanIdleAsync(vm);
         await vm.RefreshBluetoothDevicesCommand.ExecuteAsync(null);
 
-        Assert.Equal(classic.Address, vm.SelectedBluetoothDevice?.Address);
-
         vm.SelectedBluetoothDevice = ble;
 
-        Assert.Equal(classic.Address, vm.SelectedBluetoothDevice?.Address);
-        Assert.Equal(classic.Address, vm.BluetoothAddress);
-        Assert.Contains("BLE", vm.BluetoothStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ble.Address, vm.SelectedBluetoothDevice?.Address);
+        Assert.Equal(ble.Address, vm.BluetoothAddress);
+        Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
+        Assert.True(vm.TryApply(out var error), error);
+        Assert.Equal(BluetoothLinkKind.BleGatt, settings.Current.Tnc.BluetoothLink);
     }
 
     [Fact]
@@ -200,6 +232,28 @@ public class BluetoothKissTncTests
 
         Assert.Equal("bt:Mobilinkd (11:22:33:44:55:66)", transport.EndpointDescription);
         Assert.False(transport.IsOpen);
+    }
+
+    [Fact]
+    public void BluetoothBleKissTransport_EndpointDescription_UsesBlePrefix()
+    {
+        var transport = new BluetoothBleKissTransport(new TncSettings
+        {
+            Mode = TncMode.BluetoothKiss,
+            BluetoothLink = BluetoothLinkKind.BleGatt,
+            BluetoothAddress = "50:F8:AD:6B:14:44",
+            BluetoothDeviceName = "walkie-talkie"
+        });
+
+        Assert.Equal("ble:walkie-talkie (50:F8:AD:6B:14:44)", transport.EndpointDescription);
+        Assert.False(transport.IsOpen);
+    }
+
+    [Fact]
+    public void BluetoothBleKissTransport_ParseAddress()
+    {
+        Assert.True(BluetoothBleKissTransport.TryParseAddress("50:F8:AD:6B:14:44", out var addr));
+        Assert.Equal(0x50F8AD6B1444UL, addr);
     }
 
     [Fact]

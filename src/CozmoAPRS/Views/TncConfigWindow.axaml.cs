@@ -14,7 +14,6 @@ public partial class TncConfigWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Opened += OnOpened;
         Closed += OnClosed;
     }
 
@@ -26,17 +25,6 @@ public partial class TncConfigWindow : Window
         _hookedVm = DataContext as TncConfigViewModel;
         if (_hookedVm is not null)
             _hookedVm.BluetoothScanProgressChanged += OnBluetoothScanProgressChanged;
-    }
-
-    private void OnOpened(object? sender, EventArgs e)
-    {
-        if (DataContext is TncConfigViewModel vm &&
-            vm.IsBluetoothMode &&
-            vm.BluetoothDevices.Count == 0 &&
-            !vm.IsBluetoothScanning)
-        {
-            _ = vm.RefreshBluetoothDevicesCommand.ExecuteAsync(null);
-        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -62,7 +50,7 @@ public partial class TncConfigWindow : Window
 
         var progress = new ProgressDialogWindow(
             "Searching Bluetooth",
-            "Looking for paired and nearby TNCs. This can take several seconds.");
+            "Looking for paired and nearby Classic SPP and BLE TNCs. This can take several seconds.");
         _bluetoothProgress = progress;
         // ShowDialog blocks interaction with the owner until Close — do not await here.
         _bluetoothProgressDialogTask = progress.ShowDialog(this);

@@ -59,7 +59,7 @@ internal static class WindowsBleDeviceEnumerator
                 Address = address,
                 Name = name,
                 IsPaired = paired,
-                Transport = BluetoothTransportKind.BleGatt
+                Link = Models.Settings.BluetoothLinkKind.BleGatt
             };
         }
     }
