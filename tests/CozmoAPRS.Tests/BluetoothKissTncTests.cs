@@ -256,6 +256,21 @@ public class BluetoothKissTncTests
         Assert.Equal(0x50F8AD6B1444UL, addr);
     }
 
+    [Theory]
+    [InlineData(5, 1, 15)]
+    [InlineData(5, 2, 30)]
+    [InlineData(5, 3, 60)]
+    [InlineData(20, 1, 20)]
+    [InlineData(20, 2, 40)]
+    [InlineData(20, 3, 60)]
+    public void BleReconnectPolicy_UsesFloorAndExponentialBackoff(
+        int configured,
+        int failures,
+        int expected)
+    {
+        Assert.Equal(expected, BleReconnectPolicy.ComputeDelaySeconds(configured, failures));
+    }
+
     [Fact]
     public void BluetoothKissTransport_Open_RequiresAddress()
     {

@@ -6,8 +6,9 @@ using CozmoAPRS.Services.Tnc;
 namespace CozmoAPRS.Services;
 
 /// <summary>
-/// Unified KISS TNC service for Network KISS (TCP), Serial KISS, and Bluetooth Classic SPP KISS.
+/// Unified KISS TNC service for Network / Serial / Bluetooth Classic SPP / BLE GATT KISS.
 /// Handles connect/disconnect, KISS framing, keepalive/broken detection, and auto-reconnect.
+/// BLE reconnect uses a longer exponential backoff so Unreachable radios are not hammered.
 /// </summary>
 public sealed class KissTncService : IKissTncService
 {
@@ -21,6 +22,7 @@ public sealed class KissTncService : IKissTncService
     private bool _enabled = true;
     private DateTimeOffset _lastActivityUtc = UtcTimestamp.Now;
     private string _endpoint = "TNC";
+    private int _bleReconnectFailures;
 
     public ConnectionState State
     {
@@ -116,6 +118,7 @@ public sealed class KissTncService : IKissTncService
             await transport.OpenAsync(cts.Token).ConfigureAwait(false);
             _transport = transport;
             _lastActivityUtc = UtcTimestamp.Now;
+            _bleReconnectFailures = 0;
             State = ConnectionState.Connected;
 
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
@@ -126,9 +129,12 @@ public sealed class KissTncService : IKissTncService
             try { await transport.DisposeAsync().ConfigureAwait(false); } catch { /* ignore */ }
             _transport = null;
             State = ConnectionState.Disconnected;
+            if (IsBleLink())
+                _bleReconnectFailures++;
+
             RaiseConnectionFailed($"TNC: connect failed ({_endpoint}) — {ex.Message}");
             if (_settings.Current.Tnc.AutoReconnect && IsEnabled && !cancellationToken.IsCancellationRequested)
-                _ = ReconnectLaterAsync();
+                _ = ReconnectLaterAsync(bleFailure: IsBleLink());
         }
     }
 
@@ -206,11 +212,14 @@ public sealed class KissTncService : IKissTncService
 
     private async Task KeepaliveLoopAsync(CancellationToken cancellationToken)
     {
+        // BLE radios (Radtel etc.) flap ConnectionStatus; probe less often than TCP/serial.
+        var intervalSec = IsBleLink() ? 15 : 5;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(intervalSec), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -231,20 +240,31 @@ public sealed class KissTncService : IKissTncService
 
     private async Task HandleDisconnectAsync(string? logMessage)
     {
+        var wasBle = IsBleLink();
         await CleanupAsync().ConfigureAwait(false);
         State = ConnectionState.Disconnected;
+        if (wasBle)
+            _bleReconnectFailures++;
+
         if (logMessage is not null)
             RaiseConnectionFailed(logMessage);
 
         if (IsEnabled && _settings.Current.Tnc.AutoReconnect)
-            await ReconnectLaterAsync().ConfigureAwait(false);
+            await ReconnectLaterAsync(bleFailure: wasBle).ConfigureAwait(false);
     }
 
-    private async Task ReconnectLaterAsync()
+    private async Task ReconnectLaterAsync(bool bleFailure = false)
     {
         try
         {
-            var delaySec = Math.Clamp(_settings.Current.Tnc.ReconnectDelaySeconds, 0, 3600);
+            var delaySec = ComputeReconnectDelaySeconds(bleFailure);
+            if (bleFailure && delaySec > _settings.Current.Tnc.ReconnectDelaySeconds)
+            {
+                RaiseConnectionFailed(
+                    $"TNC: BLE reconnect waiting {delaySec}s (backoff after {_bleReconnectFailures} failure(s); " +
+                    "avoids hammering an unreachable radio).");
+            }
+
             if (delaySec > 0)
                 await Task.Delay(TimeSpan.FromSeconds(delaySec)).ConfigureAwait(false);
             if (IsEnabled && State == ConnectionState.Disconnected &&
@@ -256,6 +276,19 @@ public sealed class KissTncService : IKissTncService
             // ignore; next cycle retries
         }
     }
+
+    private int ComputeReconnectDelaySeconds(bool bleFailure)
+    {
+        var configured = Math.Clamp(_settings.Current.Tnc.ReconnectDelaySeconds, 0, 3600);
+        if (!bleFailure && !IsBleLink())
+            return configured;
+
+        return BleReconnectPolicy.ComputeDelaySeconds(configured, _bleReconnectFailures);
+    }
+
+    private bool IsBleLink() =>
+        _settings.Current.Tnc.Mode == TncMode.BluetoothKiss &&
+        _settings.Current.Tnc.BluetoothLink == BluetoothLinkKind.BleGatt;
 
     private void RaiseConnectionFailed(string message) =>
         ConnectionFailed?.Invoke(this, message);

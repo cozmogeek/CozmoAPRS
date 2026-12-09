@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using CozmoAPRS.Models.Settings;
 using Windows.Devices.Bluetooth;
+using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Devices.Enumeration;
 using Windows.Storage.Streams;
 
 namespace CozmoAPRS.Services.Tnc;
@@ -10,7 +12,8 @@ namespace CozmoAPRS.Services.Tnc;
 /// <summary>
 /// BLE GATT KISS transport. Auto-detects common TNC profiles:
 /// Mobilinkd/aprs.fi BLE-KISS, Radtel FFE0/FFE1/FF31, Nordic UART (NUS).
-/// RX notifications feed a queue; TX writes KISS bytes (chunked for ATT MTU).
+/// Keeps the GATT session alive, wakes the peripheral with a short LE scan when
+/// needed, and retries discovery instead of failing immediately on Unreachable.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
 public sealed class BluetoothBleKissTransport : IKissTransport
@@ -31,15 +34,21 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     private static readonly Guid NusRxNotify = Guid.Parse("6E400003-B5A3-F393-E0A9-E50E24DCCA9E");
     private static readonly Guid NusTxWrite = Guid.Parse("6E400002-B5A3-F393-E0A9-E50E24DCCA9E");
 
+    private const int DiscoverAttempts = 5;
+    private const int ConnectWaitSeconds = 12;
+    private const int AdvertisementWaitSeconds = 8;
+
     private readonly TncSettings _settings;
     private readonly ConcurrentQueue<byte> _rx = new();
     private readonly SemaphoreSlim _rxSignal = new(0, int.MaxValue);
     private BluetoothLEDevice? _device;
+    private GattSession? _session;
     private GattCharacteristic? _tx;
     private GattCharacteristic? _rxChar;
     private string _profileName = "BLE";
     private int _chunkSize = 20;
     private bool _open;
+    private int _consecutiveProbeFailures;
 
     public BluetoothBleKissTransport(TncSettings settings)
     {
@@ -77,24 +86,40 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(cancellationToken)
-            .ConfigureAwait(false);
-        if (device is null)
-            throw new InvalidOperationException($"BLE device not found: {raw}");
+        // Short active scan helps wake radios that only advertise intermittently (Radtel, etc.).
+        await WaitForAdvertisementAsync(address, cancellationToken).ConfigureAwait(false);
+
+        var device = await ResolveDeviceAsync(address, raw, cancellationToken).ConfigureAwait(false);
 
         try
         {
-            var servicesResult = await device.GetGattServicesAsync(BluetoothCacheMode.Uncached)
-                .AsTask(cancellationToken).ConfigureAwait(false);
-            if (servicesResult.Status != GattCommunicationStatus.Success)
-                throw new InvalidOperationException($"BLE GATT discover failed: {servicesResult.Status}");
+            var access = await device.RequestAccessAsync().AsTask(cancellationToken).ConfigureAwait(false);
+            if (access is DeviceAccessStatus.DeniedByUser or DeviceAccessStatus.DeniedBySystem)
+            {
+                throw new InvalidOperationException(
+                    $"BLE access denied for {raw} ({access}). Check Windows Bluetooth privacy / other apps using the radio.");
+            }
 
-            var bound = await TryBindProfileAsync(servicesResult.Services, cancellationToken)
+            // Hold the link open; without this Windows often drops idle GATT connections quickly.
+            var session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+            if (session is not null)
+            {
+                session.MaintainConnection = true;
+                _session = session;
+            }
+
+            await WaitUntilConnectedAsync(device, cancellationToken).ConfigureAwait(false);
+
+            var services = await DiscoverServicesWithRetryAsync(device, raw, cancellationToken)
                 .ConfigureAwait(false);
+
+            var bound = await TryBindProfileAsync(services, cancellationToken).ConfigureAwait(false);
             if (bound is null)
             {
                 throw new InvalidOperationException(
-                    "No supported BLE KISS GATT profile found (tried Mobilinkd BLE-KISS, Radtel FFE0, Nordic UART).");
+                    $"No supported BLE KISS GATT profile on {raw} (tried Mobilinkd BLE-KISS, Radtel FFE0, Nordic UART). " +
+                    "On Radtel: enable APRS → KISS(BLE) and disconnect any programming app.");
             }
 
             _profileName = bound.Value.Profile;
@@ -113,35 +138,33 @@ public sealed class BluetoothBleKissTransport : IKissTransport
                 throw new InvalidOperationException($"BLE RX characteristic does not support notify ({_profileName}).");
             }
 
-            var cccd = await _rxChar.WriteClientCharacteristicConfigurationDescriptorAsync(
-                    GattClientCharacteristicConfigurationDescriptorValue.Notify)
-                .AsTask(cancellationToken).ConfigureAwait(false);
-            if (cccd != GattCommunicationStatus.Success)
-            {
-                cccd = await _rxChar.WriteClientCharacteristicConfigurationDescriptorAsync(
-                        GattClientCharacteristicConfigurationDescriptorValue.Indicate)
-                    .AsTask(cancellationToken).ConfigureAwait(false);
-                if (cccd != GattCommunicationStatus.Success)
-                    throw new InvalidOperationException($"BLE notify subscribe failed: {cccd}");
-            }
-
+            await SubscribeNotifyAsync(_rxChar, cancellationToken).ConfigureAwait(false);
             _rxChar.ValueChanged += OnRxValueChanged;
             _chunkSize = await NegotiateChunkSizeAsync(device, cancellationToken).ConfigureAwait(false);
+
+            device.ConnectionStatusChanged += OnConnectionStatusChanged;
             _device = device;
             _open = true;
+            _consecutiveProbeFailures = 0;
         }
-        catch
+        catch (Exception ex)
         {
+            try { device.ConnectionStatusChanged -= OnConnectionStatusChanged; } catch { /* ignore */ }
+            try { if (_session is not null) _session.MaintainConnection = false; } catch { /* ignore */ }
+            try { _session?.Dispose(); } catch { /* ignore */ }
+            _session = null;
             try { device.Dispose(); } catch { /* ignore */ }
             _tx = null;
             _rxChar = null;
-            throw;
+
+            throw new InvalidOperationException(FormatOpenFailure(raw, ex), ex);
         }
     }
 
     public async Task CloseAsync()
     {
         _open = false;
+        _consecutiveProbeFailures = 0;
         var rx = _rxChar;
         _rxChar = null;
         _tx = null;
@@ -159,6 +182,19 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
         var device = _device;
         _device = null;
+        if (device is not null)
+        {
+            try { device.ConnectionStatusChanged -= OnConnectionStatusChanged; } catch { /* ignore */ }
+        }
+
+        var session = _session;
+        _session = null;
+        if (session is not null)
+        {
+            try { session.MaintainConnection = false; } catch { /* ignore */ }
+            try { session.Dispose(); } catch { /* ignore */ }
+        }
+
         try { device?.Dispose(); } catch { /* ignore */ }
 
         while (_rx.TryDequeue(out _)) { }
@@ -175,6 +211,9 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         while (offset < payload.Length)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!ProbeHealthy())
+                throw new InvalidOperationException($"BLE link lost while writing ({EndpointDescription}).");
+
             var len = Math.Min(_chunkSize, payload.Length - offset);
             var chunk = payload.AsSpan(offset, len).ToArray();
             offset += len;
@@ -211,7 +250,7 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             if (!ProbeHealthy())
                 return 0;
 
-            await _rxSignal.WaitAsync(200, cancellationToken).ConfigureAwait(false);
+            await _rxSignal.WaitAsync(250, cancellationToken).ConfigureAwait(false);
         }
 
         var count = 0;
@@ -224,8 +263,19 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     {
         try
         {
-            return _open && _device is not null &&
-                   _device.ConnectionStatus == BluetoothConnectionStatus.Connected;
+            if (!_open || _device is null)
+                return false;
+
+            if (_device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+            {
+                _consecutiveProbeFailures = 0;
+                return true;
+            }
+
+            // BLE ConnectionStatus can briefly flap; require a couple of consecutive misses
+            // before declaring the link dead (avoids reconnect storms).
+            _consecutiveProbeFailures++;
+            return _consecutiveProbeFailures < 3;
         }
         catch
         {
@@ -234,6 +284,12 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     }
 
     public async ValueTask DisposeAsync() => await CloseAsync().ConfigureAwait(false);
+
+    private void OnConnectionStatusChanged(BluetoothLEDevice sender, object args)
+    {
+        // Wake the read loop so ProbeHealthy can observe the drop promptly.
+        try { _rxSignal.Release(); } catch (SemaphoreFullException) { /* ignore */ }
+    }
 
     private void OnRxValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
     {
@@ -248,12 +304,199 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             reader.ReadBytes(bytes);
             foreach (var b in bytes)
                 _rx.Enqueue(b);
+            _consecutiveProbeFailures = 0;
             try { _rxSignal.Release(); } catch (SemaphoreFullException) { /* ignore */ }
         }
         catch
         {
             // drop notify on parse errors
         }
+    }
+
+    private static string FormatOpenFailure(string address, Exception ex)
+    {
+        var tip =
+            "Tips: keep the radio awake/unlocked, enable APRS→KISS(BLE), close Radtel CPS / other BLE apps, " +
+            "and wait for the longer BLE reconnect backoff before retrying.";
+        return $"BLE open failed for {address}: {ex.Message}. {tip}";
+    }
+
+    private static async Task WaitForAdvertisementAsync(ulong address, CancellationToken cancellationToken)
+    {
+        var seen = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watcher = new BluetoothLEAdvertisementWatcher
+        {
+            ScanningMode = BluetoothLEScanningMode.Active
+        };
+
+        void OnReceived(BluetoothLEAdvertisementWatcher _, BluetoothLEAdvertisementReceivedEventArgs e)
+        {
+            if (e.BluetoothAddress == address)
+                seen.TrySetResult(true);
+        }
+
+        watcher.Received += OnReceived;
+        try
+        {
+            watcher.Start();
+            var delay = Task.Delay(TimeSpan.FromSeconds(AdvertisementWaitSeconds), cancellationToken);
+            await Task.WhenAny(seen.Task, delay).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Scan is best-effort; continue to connect anyway.
+        }
+        finally
+        {
+            try { watcher.Received -= OnReceived; } catch { /* ignore */ }
+            try { watcher.Stop(); } catch { /* ignore */ }
+        }
+    }
+
+    private static async Task<BluetoothLEDevice> ResolveDeviceAsync(
+        ulong address,
+        string raw,
+        CancellationToken cancellationToken)
+    {
+        // Prefer DeviceInformation path (uses Windows cache / pairing) then address lookup.
+        try
+        {
+            var selector = BluetoothLEDevice.GetDeviceSelectorFromBluetoothAddress(address);
+            var infos = await DeviceInformation.FindAllAsync(selector).AsTask(cancellationToken)
+                .ConfigureAwait(false);
+            if (infos.Count > 0)
+            {
+                var fromId = await BluetoothLEDevice.FromIdAsync(infos[0].Id).AsTask(cancellationToken)
+                    .ConfigureAwait(false);
+                if (fromId is not null)
+                    return fromId;
+            }
+        }
+        catch
+        {
+            // fall through
+        }
+
+        var device = await BluetoothLEDevice.FromBluetoothAddressAsync(address).AsTask(cancellationToken)
+            .ConfigureAwait(false);
+        if (device is null)
+        {
+            throw new InvalidOperationException(
+                $"BLE device not found: {raw}. Pair it in Windows Bluetooth settings and ensure it is advertising.");
+        }
+
+        return device;
+    }
+
+    private static async Task WaitUntilConnectedAsync(
+        BluetoothLEDevice device,
+        CancellationToken cancellationToken)
+    {
+        if (device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+            return;
+
+        var connected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        void Handler(BluetoothLEDevice sender, object args)
+        {
+            if (sender.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                connected.TrySetResult(true);
+        }
+
+        device.ConnectionStatusChanged += Handler;
+        try
+        {
+            // Touching GATT services / session usually starts the connection; give it time.
+            _ = device.GetGattServicesAsync(BluetoothCacheMode.Cached);
+
+            var timeout = Task.Delay(TimeSpan.FromSeconds(ConnectWaitSeconds), cancellationToken);
+            var completed = await Task.WhenAny(connected.Task, timeout).ConfigureAwait(false);
+            if (completed != connected.Task &&
+                device.ConnectionStatus != BluetoothConnectionStatus.Connected)
+            {
+                // Not fatal yet — DiscoverServicesWithRetry will still try.
+            }
+        }
+        finally
+        {
+            device.ConnectionStatusChanged -= Handler;
+        }
+    }
+
+    private static async Task<IReadOnlyList<GattDeviceService>> DiscoverServicesWithRetryAsync(
+        BluetoothLEDevice device,
+        string raw,
+        CancellationToken cancellationToken)
+    {
+        GattCommunicationStatus lastStatus = GattCommunicationStatus.Unreachable;
+        Exception? lastError = null;
+
+        for (var attempt = 1; attempt <= DiscoverAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // First try cached (fast after a recent link); then uncached for a fresh map.
+            foreach (var cache in new[] { BluetoothCacheMode.Cached, BluetoothCacheMode.Uncached })
+            {
+                try
+                {
+                    var result = await device.GetGattServicesAsync(cache)
+                        .AsTask(cancellationToken).ConfigureAwait(false);
+                    lastStatus = result.Status;
+                    if (result.Status == GattCommunicationStatus.Success && result.Services.Count > 0)
+                        return result.Services;
+
+                    if (result.Status == GattCommunicationStatus.Success && result.Services.Count == 0)
+                        lastStatus = GattCommunicationStatus.Unreachable;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                }
+            }
+
+            if (attempt < DiscoverAttempts)
+            {
+                // Back off hard on Unreachable so we do not hammer the radio every few seconds.
+                var delaySec = attempt switch
+                {
+                    1 => 2,
+                    2 => 4,
+                    3 => 8,
+                    _ => 12
+                };
+                await Task.Delay(TimeSpan.FromSeconds(delaySec), cancellationToken).ConfigureAwait(false);
+
+                // Re-trigger a connection attempt between discovers.
+                try { _ = device.GetGattServicesAsync(BluetoothCacheMode.Cached); } catch { /* ignore */ }
+            }
+        }
+
+        var detail = lastError?.Message ?? lastStatus.ToString();
+        throw new InvalidOperationException(
+            $"BLE GATT discover failed for {raw}: {detail} after {DiscoverAttempts} attempts. " +
+            "The radio was unreachable (not advertising or still held by another app).");
+    }
+
+    private static async Task SubscribeNotifyAsync(
+        GattCharacteristic rx,
+        CancellationToken cancellationToken)
+    {
+        var cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(
+                GattClientCharacteristicConfigurationDescriptorValue.Notify)
+            .AsTask(cancellationToken).ConfigureAwait(false);
+        if (cccd == GattCommunicationStatus.Success)
+            return;
+
+        cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(
+                GattClientCharacteristicConfigurationDescriptorValue.Indicate)
+            .AsTask(cancellationToken).ConfigureAwait(false);
+        if (cccd != GattCommunicationStatus.Success)
+            throw new InvalidOperationException($"BLE notify subscribe failed: {cccd}");
     }
 
     private static async Task<int> NegotiateChunkSizeAsync(
@@ -279,13 +522,11 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         IReadOnlyList<GattDeviceService> services,
         CancellationToken cancellationToken)
     {
-        // 1) Mobilinkd / aprs.fi BLE-KISS
         var kiss = await TryCharsAsync(services, KissService, KissTx, KissRx, cancellationToken)
             .ConfigureAwait(false);
         if (kiss is not null)
             return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS");
 
-        // 2) Radtel FFE0 — prefer FF31 write, then FFE2, then FFE1
         if (TryFindService(services, RadtelService, out var radtelSvc))
         {
             var rx = await FindCharAsync(radtelSvc, RadtelNotify, cancellationToken).ConfigureAwait(false);
@@ -299,7 +540,6 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             }
         }
 
-        // 3) Nordic UART
         var nus = await TryCharsAsync(services, NusService, NusTxWrite, NusRxNotify, cancellationToken)
             .ConfigureAwait(false);
         if (nus is not null)
@@ -341,7 +581,12 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     {
         try
         {
-            var result = await service.GetCharacteristicsForUuidAsync(uuid, BluetoothCacheMode.Uncached)
+            var result = await service.GetCharacteristicsForUuidAsync(uuid, BluetoothCacheMode.Cached)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+            if (result.Status == GattCommunicationStatus.Success && result.Characteristics.Count > 0)
+                return result.Characteristics[0];
+
+            result = await service.GetCharacteristicsForUuidAsync(uuid, BluetoothCacheMode.Uncached)
                 .AsTask(cancellationToken).ConfigureAwait(false);
             if (result.Status == GattCommunicationStatus.Success && result.Characteristics.Count > 0)
                 return result.Characteristics[0];
