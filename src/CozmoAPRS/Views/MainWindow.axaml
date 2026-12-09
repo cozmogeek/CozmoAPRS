@@ -491,10 +491,12 @@
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Auto"
                                       ScrollChanged="OnHistoryScrollChanged">
-                            <!-- One SelectableTextBlock so selection can span lines; colors via Run Inlines. -->
+                            <!-- One SelectableTextBlock so selection can span lines; colors via Run Inlines.
+                                 Bottom/right padding keeps the last line / line ends clear of overlay scrollbars. -->
                             <SelectableTextBlock x:Name="HistoryLogText"
                                                  FontFamily="Consolas, Courier New, monospace"
                                                  TextWrapping="NoWrap"
+                                                 Padding="0,0,14,18"
                                                  Focusable="True"
                                                  PointerPressed="OnSelectableTextPointerPressed"
                                                  DoubleTapped="OnHistoryLineDoubleTapped"
