@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CozmoAPRS.Views.ProgressDialogWindow"
+        Title="Please wait"
+        Width="360"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False">
+
+    <Border Padding="20" Background="#2A2A2A">
+        <StackPanel Spacing="14">
+            <TextBlock x:Name="TitleText"
+                       FontWeight="SemiBold"
+                       FontSize="15"
+                       TextWrapping="Wrap"
+                       Text="Working…" />
+            <ProgressBar IsIndeterminate="True" Height="6" Minimum="0" Maximum="100" />
+            <TextBlock x:Name="BodyText"
+                       Opacity="0.8"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Text="Please wait." />
+        </StackPanel>
+    </Border>
+</Window>

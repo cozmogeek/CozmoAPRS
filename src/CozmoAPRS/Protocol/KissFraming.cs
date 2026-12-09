@@ -8,13 +8,46 @@ public static class KissFraming
     public const byte Tfend = 0xDC;
     public const byte Tfesc = 0xDD;
 
-    public static byte[] Encode(ReadOnlySpan<byte> ax25Frame, int kissPort = 0)
+    /// <summary>KISS command: data frame.</summary>
+    public const byte CmdData = 0x00;
+
+    /// <summary>KISS command: TX delay (one param byte, units of 10 ms).</summary>
+    public const byte CmdTxDelay = 0x01;
+
+    /// <summary>
+    /// Default TXDELAY for BLE/Ferrite TNCs (units × 10 ms). Ferrite requires ≥100 ms;
+    /// RadioChat <c>encodeTxStream</c> uses 300 ms.
+    /// </summary>
+    public const int DefaultTxDelayUnits = 30; // 300 ms
+
+    public static byte[] Encode(ReadOnlySpan<byte> ax25Frame, int kissPort = 0) =>
+        EncodeCommand(CmdData, ax25Frame, kissPort);
+
+    /// <summary>
+    /// KISS TXDELAY frame then data frame. Needed by Ferrite / some handheld TNCs so PTT
+    /// and preamble run before the UI frame (no AX.25 FCS — TNC adds FCS).
+    /// </summary>
+    public static byte[] EncodeWithTxDelay(
+        ReadOnlySpan<byte> ax25Frame,
+        int txDelayUnits = DefaultTxDelayUnits,
+        int kissPort = 0)
     {
-        var command = (byte)((kissPort & 0x0F) << 4); // data frame on port
-        using var ms = new MemoryStream(ax25Frame.Length + 16);
+        var units = (byte)Math.Clamp(txDelayUnits, 0, 255);
+        var delay = EncodeCommand(CmdTxDelay, [units], kissPort);
+        var data = Encode(ax25Frame, kissPort);
+        var combined = new byte[delay.Length + data.Length];
+        delay.CopyTo(combined, 0);
+        data.CopyTo(combined, delay.Length);
+        return combined;
+    }
+
+    public static byte[] EncodeCommand(byte command, ReadOnlySpan<byte> payload, int kissPort = 0)
+    {
+        var header = (byte)(((kissPort & 0x0F) << 4) | (command & 0x0F));
+        using var ms = new MemoryStream(payload.Length + 16);
         ms.WriteByte(Fend);
-        ms.WriteByte(command);
-        foreach (var b in ax25Frame)
+        ms.WriteByte(header);
+        foreach (var b in payload)
         {
             if (b == Fend)
             {
@@ -33,6 +66,40 @@ public static class KissFraming
         }
         ms.WriteByte(Fend);
         return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Split a buffer of one or more FEND…FEND KISS frames (e.g. TXDELAY + data) for paced BLE writes.
+    /// </summary>
+    public static List<byte[]> SplitFrames(ReadOnlySpan<byte> data)
+    {
+        var results = new List<byte[]>();
+        var frame = new List<byte>();
+        var inFrame = false;
+        foreach (var b in data)
+        {
+            if (!inFrame)
+            {
+                if (b == Fend)
+                {
+                    inFrame = true;
+                    frame.Clear();
+                    frame.Add(b);
+                }
+
+                continue;
+            }
+
+            frame.Add(b);
+            if (b == Fend && frame.Count > 1)
+            {
+                if (frame.Count > 2)
+                    results.Add(frame.ToArray());
+                inFrame = false;
+            }
+        }
+
+        return results;
     }
 
     /// <summary>Incremental KISS deframer for stream reads.</summary>

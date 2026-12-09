@@ -1,6 +1,6 @@
 namespace CozmoAPRS.Services.Tnc;
 
-/// <summary>Byte stream to a KISS TNC (TCP or serial).</summary>
+/// <summary>Byte stream to a KISS TNC (TCP, serial, or Bluetooth Classic SPP).</summary>
 public interface IKissTransport : IAsyncDisposable
 {
     string EndpointDescription { get; }

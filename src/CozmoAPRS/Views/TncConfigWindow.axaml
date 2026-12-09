@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
         xmlns:settings="using:CozmoAPRS.Models.Settings"
+        xmlns:tnc="using:CozmoAPRS.Services.Tnc"
         x:Class="CozmoAPRS.Views.TncConfigWindow"
         x:DataType="vm:TncConfigViewModel"
         Title="TNC Config"
@@ -70,6 +71,57 @@
                         <ComboBox ItemsSource="{Binding RfSpeeds}" SelectedItem="{Binding RfSpeed}" />
                         <TextBlock Text="EOL char" />
                         <ComboBox ItemsSource="{Binding EolOptions}" SelectedItem="{Binding EolChar}" />
+                    </StackPanel>
+                </Border>
+
+                <Border IsVisible="{Binding IsBluetoothMode}"
+                        Background="#222"
+                        CornerRadius="6"
+                        Padding="12"
+                        Margin="0,8,0,0">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Bluetooth KISS (Classic SPP or BLE GATT)" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.8"
+                                   FontSize="12"
+                                   Text="Classic SPP (Mobilinkd, DigiRig BT, Ferrite) and BLE GATT (Radtel/Mobilinkd/NUS) are supported. Ferrite KISS TX prefers Classic SPP or Auto (plain Bluetooth serial). Opening this dialog does not scan — click Refresh to pick a device." />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="Refresh"
+                                    Margin="8,0,0,0"
+                                    Command="{Binding RefreshBluetoothDevicesCommand}" />
+                            <ComboBox ItemsSource="{Binding BluetoothDevices}"
+                                      SelectedItem="{Binding SelectedBluetoothDevice}"
+                                      HorizontalAlignment="Stretch"
+                                      PlaceholderText="Select Bluetooth TNC…">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="tnc:BluetoothDeviceInfo">
+                                        <TextBlock Text="{Binding DisplayLabel}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </DockPanel>
+                        <TextBlock Text="{Binding BluetoothStatus}"
+                                   TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   IsVisible="{Binding BluetoothStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="Bluetooth link" />
+                        <ComboBox ItemsSource="{Binding BluetoothLinkOptions}"
+                                  SelectedItem="{Binding BluetoothLink}"
+                                  HorizontalAlignment="Stretch" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   Text="BleGatt for Radtel/Ferrite (usually BLE-only). Auto = brief Classic probe then BLE (does not block BLE). Classic SPP only if the device has RFCOMM." />
+                        <TextBlock Text="Bluetooth address" />
+                        <TextBox Text="{Binding BluetoothAddress}"
+                                 PlaceholderText="AA:BB:CC:DD:EE:FF" />
+                        <TextBlock Text="Device name" />
+                        <TextBox Text="{Binding BluetoothDeviceName}"
+                                 PlaceholderText="Optional label" />
+                        <TextBlock Text="KISS TX Port" />
+                        <NumericUpDown Minimum="0" Maximum="15" Value="{Binding KissTxPort}" />
                     </StackPanel>
                 </Border>
 
