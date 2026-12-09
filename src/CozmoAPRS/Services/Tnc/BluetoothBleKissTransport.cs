@@ -142,7 +142,11 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             var services = await DiscoverServicesWithRetryAsync(device, raw, cancellationToken)
                 .ConfigureAwait(false);
 
-            var bound = await TryBindProfileAsync(services, cancellationToken).ConfigureAwait(false);
+            var bound = await TryBindProfileAsync(
+                    services,
+                    _settings.BluetoothDeviceName,
+                    cancellationToken)
+                .ConfigureAwait(false);
             if (bound is null)
             {
                 throw new InvalidOperationException(
@@ -325,9 +329,9 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         {
             return
                 $"TNC TX detail: {_lastWriteSummary}. " +
-                "Ferrite: MENU 0 5 3 must be KISS (not only APRS On), port Bluetooth, ≥0.9.10. " +
-                "GATT OK without PTT → switch link to Classic SPP or Auto (plain Bluetooth serial). " +
-                "No CPS/AT unlock on KISS path; FFE1 is Console LINK, not KISS.";
+                "Ferrite BLE path: FFE1 WNR + TXDELAY 300ms + ≤20B pace (aprsdroid/RadioChat-style). " +
+                "MENU 0 5 3=KISS (not only On), port Bluetooth, firmware ≥0.9.10. " +
+                "No CPS unlock. If still no RF, check radio TX refused screen.";
         }
 
         return
@@ -687,6 +691,7 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
     private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile, string TxLabel)?> TryBindProfileAsync(
         IReadOnlyList<GattDeviceService> services,
+        string? deviceName,
         CancellationToken cancellationToken)
     {
         var kiss = await TryCharsAsync(services, KissService, KissTx, KissRx, cancellationToken)
@@ -694,26 +699,33 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         if (kiss is not null)
             return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS", "KTS_TX");
 
-        // Radtel / Ferrite KISS: stock + community BLE-KISS write FF31 (WR).
-        // FFE1 WNR is Ferrite *Console LINK* (COBS), not KISS — do not prefer it for KISS TX.
-        // Classic SPP is preferred overall for Ferrite (see KissTncService Auto / SPP-first).
+        // Radtel FFE0:
+        // - Ferrite / aprsdroid-ble: KISS over BT UART on FFE1 WNR (20B paced) — same char as notify.
+        // - Stock / RadioChat: prefer FF31 WR for KISS(BLE); FFE2/FFE1 fallbacks.
         if (TryFindService(services, RadtelService, out var radtelSvc))
         {
             var rx = await FindCharAsync(radtelSvc, RadtelNotify, cancellationToken).ConfigureAwait(false);
             if (rx is not null)
             {
-                var txPick = await FindWriteCandidateAsync(
-                        services,
-                        radtelSvc,
-                        cancellationToken,
-                        (RadtelWritePreferred, "FF31"),
-                        (RadtelWriteAlt, "FFE2"))
-                    .ConfigureAwait(false);
+                (GattCharacteristic Char, string Label)? txPick = null;
 
-                if (txPick is null && IsWritable(rx))
+                if (LooksLikeFerriteUartBridge(deviceName) && IsWritable(rx))
                 {
-                    // Last resort only: some bridges dump UART on FFE1.
+                    // APRSdroid BLE + Ferrite UART path: FFE1 write-without-response.
                     txPick = (rx, "FFE1");
+                }
+                else
+                {
+                    txPick = await FindWriteCandidateAsync(
+                            services,
+                            radtelSvc,
+                            cancellationToken,
+                            (RadtelWritePreferred, "FF31"),
+                            (RadtelWriteAlt, "FFE2"))
+                        .ConfigureAwait(false);
+
+                    if (txPick is null && IsWritable(rx))
+                        txPick = (rx, "FFE1");
                 }
 
                 if (txPick is not null)

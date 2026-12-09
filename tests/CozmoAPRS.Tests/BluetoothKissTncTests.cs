@@ -296,10 +296,12 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
-    public void BluetoothLinkKind_IncludesAutoForSppFirst()
+    public void BluetoothLinkKind_IncludesAuto_AndSppProbeIsFast()
     {
         Assert.Contains(BluetoothLinkKind.Auto, Enum.GetValues<BluetoothLinkKind>());
         Assert.True(BluetoothBleKissTransport.LooksLikeFerriteUartBridge("walkie-talkie"));
+        Assert.True(BluetoothKissTransport.ClassicSppProbeTimeoutMs <= 3000);
+        Assert.True(BluetoothKissTransport.ClassicSppProbeTimeoutMs >= 500);
     }
 
     [Fact]

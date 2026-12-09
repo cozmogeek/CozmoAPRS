@@ -140,15 +140,15 @@ public sealed class KissTncService : IKissTncService
                 if (BluetoothBleKissTransport.LooksLikeFerriteUartBridge(clone.BluetoothDeviceName))
                 {
                     RaiseConnectionFailed(
-                        "TNC: Ferrite on BLE GATT — if beacons GATT-OK but radio does not key, " +
-                        "set Bluetooth link to Classic SPP or Auto (Ferrite docs: plain Bluetooth serial). " +
-                        "MENU 0 5 3 must be KISS (not only On), port Bluetooth, Ferrite ≥0.9.10.");
+                        "TNC: Ferrite BLE KISS (FFE1 UART / FF31). " +
+                        "MENU 0 5 3=KISS (not only On), port Bluetooth, Ferrite ≥0.9.10. " +
+                        "Radtel modules are often BLE-only — use BleGatt (Auto only probes Classic briefly).");
                 }
                 else if (ble.WarnStockFirmwareMayNotTransmit)
                 {
                     RaiseConnectionFailed(
                         "TNC: Stock Radtel BLE often accepts KISS writes without keying PTT (RX-only). " +
-                        "Ferrite: MENU KISS + Bluetooth + BT On. Classic SPP / Auto is the preferred TX path.");
+                        "Ferrite ≥0.9.10 with MENU KISS + Bluetooth may TX over BLE GATT.");
                 }
             }
             else if (transport is BluetoothKissTransport)
@@ -180,15 +180,14 @@ public sealed class KissTncService : IKissTncService
     }
 
     /// <summary>
-    /// Classic SPP, BLE GATT, or Auto (SPP then BLE). Ferrite + BleGatt forces SPP-first:
-    /// Ferrite KISS apps are documented for plain Bluetooth serial; FFE1 GATT is Console LINK.
+    /// Classic SPP, BLE GATT, or Auto. Radtel/Ferrite are often BLE-only — BleGatt never
+    /// probes SPP. Auto probes Classic with a short timeout that does not cancel BLE.
     /// </summary>
     private async Task<IKissTransport> OpenBluetoothTransportAsync(
         TncSettings clone,
         CancellationToken cancellationToken)
     {
         var link = clone.BluetoothLink;
-        var ferrite = BluetoothBleKissTransport.LooksLikeFerriteUartBridge(clone.BluetoothDeviceName);
 
         if (link == BluetoothLinkKind.ClassicSpp)
         {
@@ -197,29 +196,35 @@ public sealed class KissTncService : IKissTncService
             return sppOnly;
         }
 
-        if (link == BluetoothLinkKind.BleGatt && !ferrite)
+        if (link == BluetoothLinkKind.BleGatt)
         {
             var bleOnly = new BluetoothBleKissTransport(clone);
             await bleOnly.OpenAsync(cancellationToken).ConfigureAwait(false);
             return bleOnly;
         }
 
-        // Auto, or Ferrite with BleGatt selected: Classic SPP first (documented KISS path).
+        // Auto: fast Classic probe, then BLE. Probe uses its own CTS so a timeout/fail
+        // never cancels the parent token used for BLE open.
         try
         {
             RaiseConnectionFailed(
-                "TNC: trying Classic SPP first (Ferrite/community KISS path; same address)…");
+                $"TNC: Auto — Classic SPP probe (≤{BluetoothKissTransport.ClassicSppProbeTimeoutMs}ms)…");
+            using var sppCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            sppCts.CancelAfter(BluetoothKissTransport.ClassicSppProbeTimeoutMs);
             var spp = new BluetoothKissTransport(clone);
-            await spp.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await spp.OpenAsync(sppCts.Token, fastFail: true).ConfigureAwait(false);
             RaiseConnectionFailed($"TNC: Classic SPP connected — {spp.EndpointDescription}");
             return spp;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            RaiseConnectionFailed(
-                $"TNC: Classic SPP failed ({ex.Message}); falling back to BLE GATT…");
+            var reason = ex is OperationCanceledException
+                ? "timed out / no RFCOMM"
+                : ex.Message;
+            RaiseConnectionFailed($"TNC: Classic SPP unavailable ({reason}); opening BLE GATT…");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var ble = new BluetoothBleKissTransport(clone);
         await ble.OpenAsync(cancellationToken).ConfigureAwait(false);
         return ble;

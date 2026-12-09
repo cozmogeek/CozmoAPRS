@@ -126,10 +126,8 @@ public partial class TncConfigViewModel : ViewModelBase
 
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
-        // Ferrite dual-mode: prefer Auto (Classic SPP first) even if the picker entry was BLE.
-        BluetoothLink = BluetoothBleKissTransport.LooksLikeFerriteUartBridge(value.Name)
-            ? BluetoothLinkKind.Auto
-            : value.Link;
+        // Radtel/Ferrite walkie-talkie is typically BLE-only — keep BleGatt (no SPP delay).
+        BluetoothLink = value.Link;
     }
 
     partial void OnBluetoothAddressChanged(string value)

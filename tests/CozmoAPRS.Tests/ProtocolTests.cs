@@ -105,6 +105,7 @@ public class ProtocolTests
                 KissFraming.Fend, KissFraming.CmdData, 0x10, 0x20, 0x30, KissFraming.Fend
             },
             framed);
+        Assert.Equal(30, KissFraming.DefaultTxDelayUnits); // RadioChat encodeTxStream default
 
         var deframer = new KissFraming.Deframer();
         var payloads = deframer.Push(framed).ToList();

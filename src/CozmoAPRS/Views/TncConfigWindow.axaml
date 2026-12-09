@@ -113,7 +113,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.75"
                                    FontSize="12"
-                                   Text="Auto = Classic SPP first, then BLE. Use Auto or Classic SPP for Ferrite if BLE shows TX OK but the radio does not key." />
+                                   Text="BleGatt for Radtel/Ferrite (usually BLE-only). Auto = brief Classic probe then BLE (does not block BLE). Classic SPP only if the device has RFCOMM." />
                         <TextBlock Text="Bluetooth address" />
                         <TextBox Text="{Binding BluetoothAddress}"
                                  PlaceholderText="AA:BB:CC:DD:EE:FF" />

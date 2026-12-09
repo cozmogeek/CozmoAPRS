@@ -14,8 +14,11 @@ public static class KissFraming
     /// <summary>KISS command: TX delay (one param byte, units of 10 ms).</summary>
     public const byte CmdTxDelay = 0x01;
 
-    /// <summary>Default TXDELAY for BLE TNCs (≥100 ms; Ferrite requires at least 100 ms).</summary>
-    public const int DefaultTxDelayUnits = 15; // 150 ms
+    /// <summary>
+    /// Default TXDELAY for BLE/Ferrite TNCs (units × 10 ms). Ferrite requires ≥100 ms;
+    /// RadioChat <c>encodeTxStream</c> uses 300 ms.
+    /// </summary>
+    public const int DefaultTxDelayUnits = 30; // 300 ms
 
     public static byte[] Encode(ReadOnlySpan<byte> ax25Frame, int kissPort = 0) =>
         EncodeCommand(CmdData, ax25Frame, kissPort);

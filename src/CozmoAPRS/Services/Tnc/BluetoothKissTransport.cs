@@ -18,6 +18,9 @@ public sealed class BluetoothKissTransport : IKissTransport
 {
     private static readonly Guid SerialPortUuid = Guid.Parse("00001101-0000-1000-8000-00805F9B34FB");
 
+    /// <summary>Auto-mode Classic probe budget — fail fast on BLE-only radios.</summary>
+    public const int ClassicSppProbeTimeoutMs = 2500;
+
     private readonly TncSettings _settings;
     private StreamSocket? _socket;
     private Stream? _stream;
@@ -46,7 +49,13 @@ public sealed class BluetoothKissTransport : IKissTransport
 
     public bool IsOpen => _socket is not null && _stream is not null;
 
-    public async Task OpenAsync(CancellationToken cancellationToken = default)
+    public Task OpenAsync(CancellationToken cancellationToken = default) =>
+        OpenAsync(cancellationToken, fastFail: false);
+
+    /// <param name="fastFail">
+    /// When true (Auto probe): cached SerialPort only — no Uncached SDP round-trips.
+    /// </param>
+    public async Task OpenAsync(CancellationToken cancellationToken, bool fastFail)
     {
         await CloseAsync().ConfigureAwait(false);
 
@@ -69,14 +78,14 @@ public sealed class BluetoothKissTransport : IKissTransport
                     $"Classic Bluetooth access denied for {raw} ({access}). Check Windows Bluetooth privacy.");
             }
 
-            var service = await FindRfcommServiceAsync(device, cancellationToken).ConfigureAwait(false);
+            var service = fastFail
+                ? await FindRfcommServiceFastAsync(device, cancellationToken).ConfigureAwait(false)
+                : await FindRfcommServiceAsync(device, cancellationToken).ConfigureAwait(false);
             if (service is null)
             {
                 throw new InvalidOperationException(
                     $"No Classic RFCOMM/SPP service on {raw}. " +
-                    "Device may be BLE-only (Ferrite often advertises GATT without Classic SPP), " +
-                    "or Windows has not enumerated SPP yet — pair as Classic in Bluetooth settings, " +
-                    "or use BLE GATT / Auto with BLE fallback.");
+                    "Device may be BLE-only — use BleGatt (or Auto, which falls through to BLE quickly).");
             }
 
             try
@@ -225,11 +234,35 @@ public sealed class BluetoothKissTransport : IKissTransport
         return device;
     }
 
+    /// <summary>Cached SerialPort only — used by Auto so BLE-only radios fail in milliseconds.</summary>
+    private static async Task<RfcommDeviceService?> FindRfcommServiceFastAsync(
+        BluetoothDevice device,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            var spp = await device
+                .GetRfcommServicesForIdAsync(RfcommServiceId.SerialPort, BluetoothCacheMode.Cached)
+                .AsTask(cancellationToken)
+                .ConfigureAwait(false);
+            if (spp.Error == BluetoothError.Success)
+                return PickRfcommService(spp.Services);
+        }
+        catch
+        {
+            // treat as no service
+        }
+
+        return null;
+    }
+
     private static async Task<RfcommDeviceService?> FindRfcommServiceAsync(
         BluetoothDevice device,
         CancellationToken cancellationToken)
     {
-        foreach (var cache in new[] { BluetoothCacheMode.Uncached, BluetoothCacheMode.Cached })
+        // Cached first (fast), then Uncached.
+        foreach (var cache in new[] { BluetoothCacheMode.Cached, BluetoothCacheMode.Uncached })
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -252,7 +285,7 @@ public sealed class BluetoothKissTransport : IKissTransport
         }
 
         // Any RFCOMM service (some modules don't advertise standard SerialPort UUID until connected).
-        foreach (var cache in new[] { BluetoothCacheMode.Uncached, BluetoothCacheMode.Cached })
+        foreach (var cache in new[] { BluetoothCacheMode.Cached, BluetoothCacheMode.Uncached })
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
