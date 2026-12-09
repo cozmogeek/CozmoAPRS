@@ -123,12 +123,18 @@ public sealed class KissTncService : IKissTncService
             State = ConnectionState.Connected;
             StateChanged?.Invoke(this, EventArgs.Empty);
 
-            if (transport is BluetoothBleKissTransport { WarnStockFirmwareMayNotTransmit: true })
+            if (transport is BluetoothBleKissTransport ble)
             {
                 RaiseConnectionFailed(
-                    "TNC: Radtel BLE KISS connected (FF31 write-with-response). " +
-                    "Stock Radtel firmware often accepts KISS writes but does not key PTT (RX-only). " +
-                    "If beacons never leave the radio, use Ferrite KISS mode or another TX path (APRS-IS / DireWolf).");
+                    $"TNC: BLE KISS up — {ble.EndpointDescription} " +
+                    $"(chunk≤{BluetoothBleKissTransport.RadtelUartMaxChunkBytes}B if Radtel/Ferrite UART).");
+
+                if (ble.WarnStockFirmwareMayNotTransmit)
+                {
+                    RaiseConnectionFailed(
+                        "TNC: Stock Radtel BLE often accepts KISS writes without keying PTT (RX-only). " +
+                        "Ferrite: MENU KISS + Bluetooth + BT On. Classic SPP is also a valid KISS path.");
+                }
             }
 
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
@@ -174,15 +180,35 @@ public sealed class KissTncService : IKissTncService
         if (transport is null || State != ConnectionState.Connected)
             throw new InvalidOperationException("TNC is not connected.");
 
-        var kiss = KissFraming.Encode(ax25Frame.Span, _settings.Current.Tnc.KissTxPort);
-        await transport.WriteAsync(kiss, cancellationToken).ConfigureAwait(false);
-        _lastActivityUtc = UtcTimestamp.Now;
+        // BLE handheld TNCs (Ferrite/Radtel): prepend KISS TXDELAY (≥100 ms) before data.
+        var kissPort = _settings.Current.Tnc.KissTxPort;
+        var kiss = transport is BluetoothBleKissTransport
+            ? KissFraming.EncodeWithTxDelay(ax25Frame.Span, KissFraming.DefaultTxDelayUnits, kissPort)
+            : KissFraming.Encode(ax25Frame.Span, kissPort);
 
-        if (transport is BluetoothBleKissTransport { WarnStockFirmwareMayNotTransmit: true })
+        RaiseConnectionFailed(
+            $"TNC TX → {_endpoint}: {kiss.Length}B KISS " +
+            $"(AX.25 {ax25Frame.Length}B{(transport is BluetoothBleKissTransport ? $", TXDELAY {KissFraming.DefaultTxDelayUnits * 10}ms" : "")})…");
+
+        try
         {
-            RaiseConnectionFailed(
-                $"TNC: wrote {kiss.Length}B KISS to {_endpoint}. " +
-                "If the radio did not key up, stock Radtel BLE is RX-only for app TX — not a framing miss.");
+            await transport.WriteAsync(kiss, cancellationToken).ConfigureAwait(false);
+            _lastActivityUtc = UtcTimestamp.Now;
+
+            if (transport is BluetoothBleKissTransport ble)
+            {
+                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: {ble.LastWriteSummary}");
+                RaiseConnectionFailed(ble.GetPostTxHint());
+            }
+            else
+            {
+                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: wrote {kiss.Length}B KISS.");
+            }
+        }
+        catch (Exception ex)
+        {
+            RaiseConnectionFailed($"TNC TX FAIL → {_endpoint}: {ex.Message}");
+            throw;
         }
     }
 

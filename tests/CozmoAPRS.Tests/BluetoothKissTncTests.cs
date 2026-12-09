@@ -285,6 +285,32 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
+    public void BleWrite_FerriteFfe1_PrefersWriteWithoutResponse()
+    {
+        const GattCharacteristicProperties both =
+            GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse;
+        Assert.False(BluetoothBleKissTransport.PreferWriteMode("FFE1", both));
+        Assert.True(BluetoothBleKissTransport.PreferWriteMode("FF31", both));
+    }
+
+    [Fact]
+    public void BleWrite_Radtel_CapsChunkAndPaces()
+    {
+        Assert.Equal(20, BluetoothBleKissTransport.CapChunkForProfile("Radtel-FFE0", 182));
+        Assert.Equal(182, BluetoothBleKissTransport.CapChunkForProfile("BLE-KISS", 182));
+        Assert.Equal(50, BluetoothBleKissTransport.InterChunkDelayMs("Radtel-FFE0", writeWithResponse: true));
+        Assert.Equal(0, BluetoothBleKissTransport.InterChunkDelayMs("BLE-KISS", writeWithResponse: true));
+    }
+
+    [Theory]
+    [InlineData("walkie-talkie", true)]
+    [InlineData("Ferrite RT-950", true)]
+    [InlineData("RT-950 Pro", false)]
+    [InlineData("", false)]
+    public void BleWrite_DetectsFerriteUartBridgeName(string name, bool expected) =>
+        Assert.Equal(expected, BluetoothBleKissTransport.LooksLikeFerriteUartBridge(name));
+
+    [Fact]
     public void BluetoothKissTransport_Open_RequiresAddress()
     {
         var transport = new BluetoothKissTransport(new TncSettings

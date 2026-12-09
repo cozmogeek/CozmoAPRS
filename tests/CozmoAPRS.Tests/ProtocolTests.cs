@@ -90,4 +90,40 @@ public class ProtocolTests
         var decoded = new KissFraming.Deframer().Push(encoded).Single();
         Assert.Equal(payload, decoded);
     }
+
+    [Fact]
+    public void Kiss_EncodeWithTxDelay_PrependsTxDelayThenData()
+    {
+        var ax25 = new byte[] { 0x10, 0x20, 0x30 };
+        var framed = KissFraming.EncodeWithTxDelay(ax25, txDelayUnits: 15, kissPort: 0);
+
+        // TXDELAY: C0 01 0F C0  then DATA: C0 00 10 20 30 C0
+        Assert.Equal(
+            new byte[]
+            {
+                KissFraming.Fend, KissFraming.CmdTxDelay, 15, KissFraming.Fend,
+                KissFraming.Fend, KissFraming.CmdData, 0x10, 0x20, 0x30, KissFraming.Fend
+            },
+            framed);
+
+        var deframer = new KissFraming.Deframer();
+        var payloads = deframer.Push(framed).ToList();
+        Assert.Equal(2, payloads.Count);
+        Assert.Equal(new byte[] { 15 }, payloads[0]); // TXDELAY param (command byte stripped)
+        Assert.Equal(ax25, payloads[1]);
+    }
+
+    [Fact]
+    public void Ax25_EncodeUiFrame_OmitsFcs_ForKiss()
+    {
+        // KISS hosts send AX.25 without FCS; the TNC appends CRC-16-CCITT.
+        var ax25 = Ax25Codec.EncodeUiFrame(
+            Ax25Address.Parse("APRS"),
+            Ax25Address.Parse("N0CALL"),
+            Array.Empty<Ax25Address>(),
+            "test"u8);
+        Assert.True(Ax25Codec.TryDecode(ax25, out _));
+        // UI + PID + "test" — no trailing 2-byte FCS.
+        Assert.Equal(16 + 4, ax25.Length);
+    }
 }
