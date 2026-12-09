@@ -46,9 +46,17 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     private GattCharacteristic? _tx;
     private GattCharacteristic? _rxChar;
     private string _profileName = "BLE";
+    private string _txCharLabel = "TX";
+    private bool _writeWithResponse = true;
     private int _chunkSize = 20;
     private bool _open;
     private int _consecutiveProbeFailures;
+
+    /// <summary>
+    /// Stock Radtel firmware accepts FF31 writes but often does not key PTT (community: RX-only).
+    /// </summary>
+    public bool WarnStockFirmwareMayNotTransmit =>
+        string.Equals(_profileName, "Radtel-FFE0", StringComparison.Ordinal);
 
     public BluetoothBleKissTransport(TncSettings settings)
     {
@@ -67,7 +75,9 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             var label = string.IsNullOrEmpty(name) || string.Equals(name, addr, StringComparison.OrdinalIgnoreCase)
                 ? addr
                 : $"{name} ({addr})";
-            return _open ? $"ble:{label}/{_profileName}" : $"ble:{label}";
+            return _open
+                ? $"ble:{label}/{_profileName}/{_txCharLabel}{(_writeWithResponse ? "+WR" : "+WNR")}"
+                : $"ble:{label}";
         }
     }
 
@@ -125,11 +135,15 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             _profileName = bound.Value.Profile;
             _tx = bound.Value.Tx;
             _rxChar = bound.Value.Rx;
+            _txCharLabel = bound.Value.TxLabel;
+            // Prefer write-WITH-response when available (Radtel FF31 / BLE-KISS).
+            // Write-without-response can report success while the radio never queues RF TX.
+            _writeWithResponse = PreferWriteWithResponse(_tx.CharacteristicProperties);
 
             if (!_tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write) &&
                 !_tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse))
             {
-                throw new InvalidOperationException($"BLE TX characteristic is not writable ({_profileName}).");
+                throw new InvalidOperationException($"BLE TX characteristic is not writable ({_profileName}/{_txCharLabel}).");
             }
 
             if (!_rxChar.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify) &&
@@ -206,7 +220,11 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         if (!_open)
             throw new InvalidOperationException("BLE KISS transport is not open.");
 
+        // Full KISS frame (FEND…FEND) from KissFraming.Encode — chunked to ATT MTU.
         var payload = data.ToArray();
+        if (payload.Length == 0)
+            return;
+
         var offset = 0;
         while (offset < payload.Length)
         {
@@ -222,23 +240,50 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             writer.WriteBytes(chunk);
             var buffer = writer.DetachBuffer();
 
-            GattCommunicationStatus status;
-            if (tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse))
-            {
-                status = await tx.WriteValueAsync(buffer, GattWriteOption.WriteWithoutResponse)
-                    .AsTask(cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var result = await tx.WriteValueWithResultAsync(buffer)
-                    .AsTask(cancellationToken).ConfigureAwait(false);
-                status = result.Status;
-            }
-
+            var status = await WriteChunkAsync(tx, buffer, cancellationToken).ConfigureAwait(false);
             if (status != GattCommunicationStatus.Success)
-                throw new InvalidOperationException($"BLE write failed ({_profileName}): {status}");
+            {
+                throw new InvalidOperationException(
+                    $"BLE write failed ({_profileName}/{_txCharLabel}, " +
+                    $"{(_writeWithResponse ? "write-with-response" : "write-without-response")}, " +
+                    $"chunk {len}B): {status}");
+            }
         }
     }
+
+    private async Task<GattCommunicationStatus> WriteChunkAsync(
+        GattCharacteristic tx,
+        IBuffer buffer,
+        CancellationToken cancellationToken)
+    {
+        // Prefer write-with-response when the characteristic supports it (Radtel FF31 / BLE-KISS).
+        if (_writeWithResponse &&
+            tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write))
+        {
+            var result = await tx.WriteValueWithResultAsync(buffer)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+            return result.Status;
+        }
+
+        if (tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse))
+        {
+            return await tx.WriteValueAsync(buffer, GattWriteOption.WriteWithoutResponse)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write))
+        {
+            var result = await tx.WriteValueWithResultAsync(buffer)
+                .AsTask(cancellationToken).ConfigureAwait(false);
+            return result.Status;
+        }
+
+        return GattCommunicationStatus.AccessDenied;
+    }
+
+    /// <summary>Write-with-response when <see cref="GattCharacteristicProperties.Write"/> is set.</summary>
+    public static bool PreferWriteWithResponse(GattCharacteristicProperties props) =>
+        props.HasFlag(GattCharacteristicProperties.Write);
 
     public async Task<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
@@ -518,35 +563,77 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         return 20;
     }
 
-    private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile)?> TryBindProfileAsync(
+    private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile, string TxLabel)?> TryBindProfileAsync(
         IReadOnlyList<GattDeviceService> services,
         CancellationToken cancellationToken)
     {
         var kiss = await TryCharsAsync(services, KissService, KissTx, KissRx, cancellationToken)
             .ConfigureAwait(false);
         if (kiss is not null)
-            return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS");
+            return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS", "KTS_TX");
 
+        // Radtel: notify on FFE0/FFE1; write prefers FF31 (may live on FFE0 or another service).
         if (TryFindService(services, RadtelService, out var radtelSvc))
         {
             var rx = await FindCharAsync(radtelSvc, RadtelNotify, cancellationToken).ConfigureAwait(false);
             if (rx is not null)
             {
-                var tx =
-                    await FindCharAsync(radtelSvc, RadtelWritePreferred, cancellationToken).ConfigureAwait(false)
-                    ?? await FindCharAsync(radtelSvc, RadtelWriteAlt, cancellationToken).ConfigureAwait(false)
-                    ?? rx;
-                return (tx, rx, "Radtel-FFE0");
+                var txPick = await FindWriteCandidateAsync(
+                        services,
+                        radtelSvc,
+                        cancellationToken,
+                        (RadtelWritePreferred, "FF31"),
+                        (RadtelWriteAlt, "FFE2"))
+                    .ConfigureAwait(false);
+
+                if (txPick is null)
+                {
+                    // Last resort: some firmwares accept KISS writes on FFE1 (same as notify).
+                    txPick = (rx, "FFE1");
+                }
+
+                return (txPick.Value.Char, rx, "Radtel-FFE0", txPick.Value.Label);
             }
         }
 
         var nus = await TryCharsAsync(services, NusService, NusTxWrite, NusRxNotify, cancellationToken)
             .ConfigureAwait(false);
         if (nus is not null)
-            return (nus.Value.Tx, nus.Value.Rx, "Nordic-UART");
+            return (nus.Value.Tx, nus.Value.Rx, "Nordic-UART", "NUS_TX");
 
         return null;
     }
+
+    private static async Task<(GattCharacteristic Char, string Label)?> FindWriteCandidateAsync(
+        IReadOnlyList<GattDeviceService> allServices,
+        GattDeviceService preferredService,
+        CancellationToken cancellationToken,
+        params (Guid Uuid, string Label)[] candidates)
+    {
+        foreach (var (uuid, label) in candidates)
+        {
+            var onPreferred = await FindCharAsync(preferredService, uuid, cancellationToken)
+                .ConfigureAwait(false);
+            if (onPreferred is not null && IsWritable(onPreferred))
+                return (onPreferred, label);
+
+            // Scan every service — FF31 is sometimes not under FFE0 on odd firmwares.
+            foreach (var svc in allServices)
+            {
+                if (ReferenceEquals(svc, preferredService))
+                    continue;
+                var found = await FindCharAsync(svc, uuid, cancellationToken).ConfigureAwait(false);
+                if (found is not null && IsWritable(found))
+                    return (found, label);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsWritable(GattCharacteristic c) =>
+        c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write) ||
+        c.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse);
 
     private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx)?> TryCharsAsync(
         IReadOnlyList<GattDeviceService> services,

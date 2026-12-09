@@ -1,6 +1,7 @@
 using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Services.Tnc;
 using CozmoAPRS.ViewModels;
+using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Xunit;
 
 namespace CozmoAPRS.Tests;
@@ -269,6 +270,18 @@ public class BluetoothKissTncTests
         int expected)
     {
         Assert.Equal(expected, BleReconnectPolicy.ComputeDelaySeconds(configured, failures));
+    }
+
+    [Fact]
+    public void BleWrite_PrefersWriteWithResponse_WhenWritePropertySet()
+    {
+        // Mirrors Radtel FF31 / BLE-KISS: do not prefer write-without-response when Write is available.
+        const GattCharacteristicProperties both =
+            GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse;
+        Assert.True(BluetoothBleKissTransport.PreferWriteWithResponse(both));
+        Assert.True(BluetoothBleKissTransport.PreferWriteWithResponse(GattCharacteristicProperties.Write));
+        Assert.False(
+            BluetoothBleKissTransport.PreferWriteWithResponse(GattCharacteristicProperties.WriteWithoutResponse));
     }
 
     [Fact]

@@ -117,9 +117,19 @@ public sealed class KissTncService : IKissTncService
         {
             await transport.OpenAsync(cts.Token).ConfigureAwait(false);
             _transport = transport;
+            _endpoint = transport.EndpointDescription;
             _lastActivityUtc = UtcTimestamp.Now;
             _bleReconnectFailures = 0;
             State = ConnectionState.Connected;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+
+            if (transport is BluetoothBleKissTransport { WarnStockFirmwareMayNotTransmit: true })
+            {
+                RaiseConnectionFailed(
+                    "TNC: Radtel BLE KISS connected (FF31 write-with-response). " +
+                    "Stock Radtel firmware often accepts KISS writes but does not key PTT (RX-only). " +
+                    "If beacons never leave the radio, use Ferrite KISS mode or another TX path (APRS-IS / DireWolf).");
+            }
 
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
             _keepaliveLoop = Task.Run(() => KeepaliveLoopAsync(cts.Token), cts.Token);
@@ -167,6 +177,13 @@ public sealed class KissTncService : IKissTncService
         var kiss = KissFraming.Encode(ax25Frame.Span, _settings.Current.Tnc.KissTxPort);
         await transport.WriteAsync(kiss, cancellationToken).ConfigureAwait(false);
         _lastActivityUtc = UtcTimestamp.Now;
+
+        if (transport is BluetoothBleKissTransport { WarnStockFirmwareMayNotTransmit: true })
+        {
+            RaiseConnectionFailed(
+                $"TNC: wrote {kiss.Length}B KISS to {_endpoint}. " +
+                "If the radio did not key up, stock Radtel BLE is RX-only for app TX — not a framing miss.");
+        }
     }
 
     private async Task ReadLoopAsync(CancellationToken cancellationToken)
