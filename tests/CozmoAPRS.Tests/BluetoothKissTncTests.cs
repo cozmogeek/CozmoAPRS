@@ -2,6 +2,7 @@ using CozmoAPRS.Models.Settings;
 using CozmoAPRS.Services.Tnc;
 using CozmoAPRS.ViewModels;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Devices.Bluetooth.Rfcomm;
 using Xunit;
 
 namespace CozmoAPRS.Tests;
@@ -329,6 +330,15 @@ public class BluetoothKissTncTests
 
         var ex = Assert.ThrowsAny<Exception>(() => transport.OpenAsync().GetAwaiter().GetResult());
         Assert.Contains("address", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BluetoothKissTransport_ParseAddress_And_EmptyRfcommDoesNotIndexOor()
+    {
+        Assert.True(BluetoothKissTransport.TryParseAddress("50:F8:AD:6B:14:44", out var addr));
+        Assert.Equal(0x50F8AD6B1444UL, addr);
+        // Regression: InTheHand Windows ConnectAsync did Services[0] on empty list → index OOR.
+        Assert.Null(BluetoothKissTransport.PickRfcommService(Array.Empty<RfcommDeviceService>()));
     }
 
     private static async Task WaitForScanIdleAsync(TncConfigViewModel vm)
