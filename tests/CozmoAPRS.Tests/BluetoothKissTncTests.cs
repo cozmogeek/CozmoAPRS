@@ -136,6 +136,59 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
+    public void BleDevice_DisplayLabel_MarksNotSupportedAndIsNotSelectable()
+    {
+        var ble = new BluetoothDeviceInfo
+        {
+            Address = "50:F8:AD:6B:14:44",
+            Name = "walkie-talkie",
+            IsPaired = true,
+            Transport = BluetoothTransportKind.BleGatt
+        };
+
+        Assert.False(ble.IsSelectable);
+        Assert.Contains(BluetoothDeviceInfo.BleUnsupportedSuffix, ble.DisplayLabel, StringComparison.Ordinal);
+        Assert.True(ble.DisplayOpacity < 1.0);
+    }
+
+    [Fact]
+    public async Task SelectingBleDevice_IsRejected_KeepsClassicSelection()
+    {
+        var settings = TestSettings.Create();
+        var classic = new BluetoothDeviceInfo
+        {
+            Address = "11:22:33:44:55:66",
+            Name = "Mobilinkd",
+            IsPaired = true,
+            Transport = BluetoothTransportKind.ClassicSpp
+        };
+        var ble = new BluetoothDeviceInfo
+        {
+            Address = "50:F8:AD:6B:14:44",
+            Name = "Radtel 950",
+            IsPaired = true,
+            Transport = BluetoothTransportKind.BleGatt
+        };
+        var catalog = new FakeBluetoothCatalog([classic, ble]);
+        var vm = new TncConfigViewModel(settings, catalog)
+        {
+            Mode = TncMode.BluetoothKiss,
+            BluetoothAddress = classic.Address,
+            BluetoothDeviceName = classic.Name
+        };
+        await WaitForScanIdleAsync(vm);
+        await vm.RefreshBluetoothDevicesCommand.ExecuteAsync(null);
+
+        Assert.Equal(classic.Address, vm.SelectedBluetoothDevice?.Address);
+
+        vm.SelectedBluetoothDevice = ble;
+
+        Assert.Equal(classic.Address, vm.SelectedBluetoothDevice?.Address);
+        Assert.Equal(classic.Address, vm.BluetoothAddress);
+        Assert.Contains("BLE", vm.BluetoothStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void BluetoothKissTransport_EndpointDescription_UsesNameAndAddress()
     {
         var transport = new BluetoothKissTransport(new TncSettings

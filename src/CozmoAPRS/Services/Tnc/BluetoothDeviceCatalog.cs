@@ -3,27 +3,51 @@ using InTheHand.Net.Sockets;
 namespace CozmoAPRS.Services.Tnc;
 
 /// <summary>
-/// Bluetooth Classic device list for KISS SPP/RFCOMM.
-/// On Windows, remembered/paired devices come from the Win32 Bluetooth device cache
-/// (no inquiry required). A short discovery pass then adds nearby unpaired devices.
+/// Bluetooth device list for the TNC picker.
+/// Classic SPP/RFCOMM devices are selectable; BLE/GATT devices are included as
+/// greyed “not supported” rows so BLE-only radios are visible.
 /// </summary>
 public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
 {
-    public Task<IReadOnlyList<BluetoothDeviceInfo>> ListDevicesAsync(
-        CancellationToken cancellationToken = default) =>
-        Task.Run(ListDevices, cancellationToken);
-
-    public IReadOnlyList<BluetoothDeviceInfo> ListDevices()
+    public async Task<IReadOnlyList<BluetoothDeviceInfo>> ListDevicesAsync(
+        CancellationToken cancellationToken = default)
     {
         var map = new Dictionary<string, BluetoothDeviceInfo>(StringComparer.OrdinalIgnoreCase);
 
+        await Task.Run(() => AddClassicDevices(map), cancellationToken).ConfigureAwait(false);
+
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            try
+            {
+                foreach (var ble in await WindowsBleDeviceEnumerator.ListAsync(cancellationToken)
+                             .ConfigureAwait(false))
+                {
+                    // Dual-mode: keep Classic selectable entry; only add BLE-only addresses.
+                    if (map.ContainsKey(ble.Address))
+                        continue;
+                    map[ble.Address] = ble;
+                }
+            }
+            catch
+            {
+                // Classic list alone is still useful.
+            }
+        }
+
+        return Sort(map.Values);
+    }
+
+    public IReadOnlyList<BluetoothDeviceInfo> ListDevices() =>
+        ListDevicesAsync().GetAwaiter().GetResult();
+
+    private static void AddClassicDevices(IDictionary<string, BluetoothDeviceInfo> map)
+    {
         if (OperatingSystem.IsWindows())
             AddWindowsKnownDevices(map);
         else if (!OperatingSystem.IsLinux())
-            return [];
+            return;
 
-        // InTheHand PairedDevices as a second source (covers Linux; also merges any
-        // Windows paired entries the Win32 search missed).
         try
         {
             using var client = new BluetoothClient();
@@ -40,7 +64,6 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
                 // known-device list may already be populated
             }
 
-            // Nearby inquiry — does not replace remembered/paired entries.
             try
             {
                 foreach (var d in client.DiscoverDevices(8))
@@ -48,19 +71,13 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
             }
             catch
             {
-                // paired/remembered list alone is enough for typical use
+                // paired/remembered list alone is enough
             }
         }
         catch
         {
-            // If the radio stack is unavailable, still return whatever known devices we collected.
+            // keep whatever was collected
         }
-
-        return map.Values
-            .OrderByDescending(d => d.IsPaired)
-            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(d => d.Address, StringComparer.OrdinalIgnoreCase)
-            .ToList();
     }
 
     private static void AddWindowsKnownDevices(IDictionary<string, BluetoothDeviceInfo> map)
@@ -68,21 +85,36 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
         try
         {
             foreach (var d in Win32BluetoothKnownDevices.ListRememberedAndPaired())
-            {
-                if (map.TryGetValue(d.Address, out var existing))
-                {
-                    if (d.IsPaired && !existing.IsPaired)
-                        map[d.Address] = d;
-                    continue;
-                }
-
-                map[d.Address] = d;
-            }
+                MergeClassic(map, d);
         }
         catch
         {
             // Fall through to InTheHand PairedDevices.
         }
+    }
+
+    private static void MergeClassic(
+        IDictionary<string, BluetoothDeviceInfo> map,
+        BluetoothDeviceInfo device)
+    {
+        var classic = new BluetoothDeviceInfo
+        {
+            Address = device.Address,
+            Name = device.Name,
+            IsPaired = device.IsPaired,
+            Transport = BluetoothTransportKind.ClassicSpp
+        };
+
+        if (map.TryGetValue(classic.Address, out var existing))
+        {
+            // Classic wins over BLE for the same address (dual-mode radios).
+            if (existing.Transport == BluetoothTransportKind.BleGatt ||
+                (classic.IsPaired && !existing.IsPaired))
+                map[classic.Address] = classic;
+            return;
+        }
+
+        map[classic.Address] = classic;
     }
 
     private static void TryAddInTheHand(
@@ -102,29 +134,22 @@ public sealed class BluetoothDeviceCatalog : IBluetoothDeviceCatalog
             return;
 
         var name = string.IsNullOrWhiteSpace(d.DeviceName) ? address : d.DeviceName.Trim();
-        var isPaired = paired || d.Authenticated;
-
-        if (map.TryGetValue(address, out var existing))
-        {
-            if (isPaired && !existing.IsPaired)
-            {
-                map[address] = new BluetoothDeviceInfo
-                {
-                    Address = address,
-                    Name = name,
-                    IsPaired = true
-                };
-            }
-            return;
-        }
-
-        map[address] = new BluetoothDeviceInfo
+        MergeClassic(map, new BluetoothDeviceInfo
         {
             Address = address,
             Name = name,
-            IsPaired = isPaired
-        };
+            IsPaired = paired || d.Authenticated,
+            Transport = BluetoothTransportKind.ClassicSpp
+        });
     }
+
+    private static List<BluetoothDeviceInfo> Sort(IEnumerable<BluetoothDeviceInfo> values) =>
+        values
+            .OrderBy(d => d.Transport == BluetoothTransportKind.ClassicSpp ? 0 : 1)
+            .ThenByDescending(d => d.IsPaired)
+            .ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(d => d.Address, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>Normalize <c>9C139E9D8D55</c> / mixed forms to <c>AA:BB:CC:DD:EE:FF</c>.</summary>
     public static string NormalizeAddress(string? raw)

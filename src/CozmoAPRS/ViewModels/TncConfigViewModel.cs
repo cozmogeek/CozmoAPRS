@@ -124,6 +124,26 @@ public partial class TncConfigViewModel : ViewModelBase
         if (_suppressBluetoothSelectionSync || value is null)
             return;
 
+        // BLE/GATT rows are visible but not usable for Classic SPP KISS.
+        if (!value.IsSelectable)
+        {
+            _suppressBluetoothSelectionSync = true;
+            try
+            {
+                SelectedBluetoothDevice = BluetoothDevices.FirstOrDefault(d =>
+                    d.IsSelectable &&
+                    string.Equals(d.Address, BluetoothAddress, StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                _suppressBluetoothSelectionSync = false;
+            }
+
+            BluetoothStatus =
+                $"“{value.Name}” is BLE/GATT — not supported. Choose a Classic SPP TNC (or paste its address).";
+            return;
+        }
+
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
     }
@@ -242,9 +262,21 @@ public partial class TncConfigViewModel : ViewModelBase
             _suppressBluetoothSelectionSync = false;
         }
 
-        BluetoothStatus = BluetoothDevices.Count == 0
-            ? "No Bluetooth devices found. Pair the TNC in Windows Settings, then Refresh."
-            : $"{BluetoothDevices.Count} device(s). Select one, or paste its address.";
+        var classic = BluetoothDevices.Count(d => d.IsSelectable);
+        var ble = BluetoothDevices.Count - classic;
+        if (BluetoothDevices.Count == 0)
+        {
+            BluetoothStatus = "No Bluetooth devices found. Pair the TNC in Windows Settings, then Refresh.";
+        }
+        else if (ble > 0)
+        {
+            BluetoothStatus =
+                $"{classic} Classic SPP device(s), {ble} BLE (greyed — not supported). Select a Classic TNC, or paste its address.";
+        }
+        else
+        {
+            BluetoothStatus = $"{classic} Classic SPP device(s). Select one, or paste its address.";
+        }
     }
 
     private void SyncSelectionFromAddress(string? address)
@@ -258,7 +290,9 @@ public partial class TncConfigViewModel : ViewModelBase
                 return;
             }
 
+            // Prefer a Classic (selectable) match; never auto-select a BLE row.
             SelectedBluetoothDevice = BluetoothDevices.FirstOrDefault(d =>
+                d.IsSelectable &&
                 string.Equals(d.Address, address.Trim(), StringComparison.OrdinalIgnoreCase));
         }
         finally

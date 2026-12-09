@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:CozmoAPRS.ViewModels"
         xmlns:settings="using:CozmoAPRS.Models.Settings"
+        xmlns:tnc="using:CozmoAPRS.Services.Tnc"
         x:Class="CozmoAPRS.Views.TncConfigWindow"
         x:DataType="vm:TncConfigViewModel"
         Title="TNC Config"
@@ -83,7 +84,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.8"
                                    FontSize="12"
-                                   Text="Uses the same KISS byte stream as Serial. Pair the TNC in Windows Bluetooth settings first (e.g. Mobilinkd, DigiRig BT). BLE GATT TNCs are not supported yet." />
+                                   Text="Uses the same KISS byte stream as Serial. Pair a Classic SPP TNC in Windows Bluetooth settings (e.g. Mobilinkd, DigiRig BT). BLE/GATT devices appear greyed as “BLE — not supported” and cannot be selected." />
                         <DockPanel>
                             <Button DockPanel.Dock="Right"
                                     Content="Refresh"
@@ -92,7 +93,14 @@
                             <ComboBox ItemsSource="{Binding BluetoothDevices}"
                                       SelectedItem="{Binding SelectedBluetoothDevice}"
                                       HorizontalAlignment="Stretch"
-                                      PlaceholderText="Select paired TNC…" />
+                                      PlaceholderText="Select Classic SPP TNC…">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="tnc:BluetoothDeviceInfo">
+                                        <TextBlock Text="{Binding DisplayLabel}"
+                                                   Opacity="{Binding DisplayOpacity}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </DockPanel>
                         <TextBlock Text="{Binding BluetoothStatus}"
                                    TextWrapping="Wrap"
