@@ -259,13 +259,13 @@ public class BluetoothKissTncTests
     }
 
     [Theory]
-    [InlineData(5, 1, 15)]
-    [InlineData(5, 2, 30)]
-    [InlineData(5, 3, 60)]
+    [InlineData(5, 1, 5)]
+    [InlineData(5, 2, 5)]
+    [InlineData(5, 10, 5)]
+    [InlineData(0, 3, 0)]
     [InlineData(20, 1, 20)]
-    [InlineData(20, 2, 40)]
-    [InlineData(20, 3, 60)]
-    public void BleReconnectPolicy_UsesFloorAndExponentialBackoff(
+    [InlineData(20, 5, 20)]
+    public void BleReconnectPolicy_UsesConfiguredDelay_NoExponentialBackoff(
         int configured,
         int failures,
         int expected)

@@ -8,7 +8,7 @@ namespace CozmoAPRS.Services;
 /// <summary>
 /// Unified KISS TNC service for Network / Serial / Bluetooth Classic SPP / BLE GATT KISS.
 /// Handles connect/disconnect, KISS framing, keepalive/broken detection, and auto-reconnect.
-/// BLE reconnect uses a longer exponential backoff so Unreachable radios are not hammered.
+/// BLE reconnect uses the same configured delay as other modes (no exponential backoff).
 /// </summary>
 public sealed class KissTncService : IKissTncService
 {
@@ -380,14 +380,8 @@ public sealed class KissTncService : IKissTncService
     {
         try
         {
-            var delaySec = ComputeReconnectDelaySeconds(bleFailure);
-            if (bleFailure && delaySec > _settings.Current.Tnc.ReconnectDelaySeconds)
-            {
-                RaiseConnectionFailed(
-                    $"TNC: BLE reconnect waiting {delaySec}s (backoff after {_bleReconnectFailures} failure(s); " +
-                    "avoids hammering an unreachable radio).");
-            }
-
+            _ = bleFailure;
+            var delaySec = ComputeReconnectDelaySeconds();
             if (delaySec > 0)
                 await Task.Delay(TimeSpan.FromSeconds(delaySec)).ConfigureAwait(false);
             if (IsEnabled && State == ConnectionState.Disconnected &&
@@ -400,12 +394,9 @@ public sealed class KissTncService : IKissTncService
         }
     }
 
-    private int ComputeReconnectDelaySeconds(bool bleFailure)
+    private int ComputeReconnectDelaySeconds()
     {
         var configured = Math.Clamp(_settings.Current.Tnc.ReconnectDelaySeconds, 0, 3600);
-        if (!bleFailure && !IsBleLink())
-            return configured;
-
         return BleReconnectPolicy.ComputeDelaySeconds(configured, _bleReconnectFailures);
     }
 

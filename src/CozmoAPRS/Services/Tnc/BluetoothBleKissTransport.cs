@@ -488,7 +488,7 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     {
         var tip =
             "Tips: keep the radio awake/unlocked, enable APRS→KISS(BLE), close Radtel CPS / other BLE apps, " +
-            "and wait for the longer BLE reconnect backoff before retrying.";
+            "then retry (reconnect uses the configured delay, not a long backoff).";
         return $"BLE open failed for {address}: {ex.Message}. {tip}";
     }
 
