@@ -38,7 +38,13 @@ public enum BluetoothLinkKind
     ClassicSpp,
 
     /// <summary>BLE GATT KISS (Mobilinkd BLE-KISS, Radtel FFE0, Nordic UART, …).</summary>
-    BleGatt
+    BleGatt,
+
+    /// <summary>
+    /// Try Classic SPP first, then BLE GATT. Preferred for Ferrite/Radtel dual-mode modules
+    /// (Ferrite docs: plain Bluetooth serial for KISS apps).
+    /// </summary>
+    Auto
 }
 
 public sealed class TncSettings

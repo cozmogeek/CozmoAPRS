@@ -126,4 +126,18 @@ public class ProtocolTests
         // UI + PID + "test" — no trailing 2-byte FCS.
         Assert.Equal(16 + 4, ax25.Length);
     }
+
+    [Fact]
+    public void Kiss_SplitFrames_SplitsTxDelayAndData()
+    {
+        var combined = KissFraming.EncodeWithTxDelay([0xAA, 0xBB], txDelayUnits: 15);
+        var frames = KissFraming.SplitFrames(combined);
+        Assert.Equal(2, frames.Count);
+        Assert.Equal(
+            new byte[] { KissFraming.Fend, KissFraming.CmdTxDelay, 15, KissFraming.Fend },
+            frames[0]);
+        Assert.Equal(
+            new byte[] { KissFraming.Fend, KissFraming.CmdData, 0xAA, 0xBB, KissFraming.Fend },
+            frames[1]);
+    }
 }

@@ -65,6 +65,40 @@ public static class KissFraming
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Split a buffer of one or more FEND…FEND KISS frames (e.g. TXDELAY + data) for paced BLE writes.
+    /// </summary>
+    public static List<byte[]> SplitFrames(ReadOnlySpan<byte> data)
+    {
+        var results = new List<byte[]>();
+        var frame = new List<byte>();
+        var inFrame = false;
+        foreach (var b in data)
+        {
+            if (!inFrame)
+            {
+                if (b == Fend)
+                {
+                    inFrame = true;
+                    frame.Clear();
+                    frame.Add(b);
+                }
+
+                continue;
+            }
+
+            frame.Add(b);
+            if (b == Fend && frame.Count > 1)
+            {
+                if (frame.Count > 2)
+                    results.Add(frame.ToArray());
+                inFrame = false;
+            }
+        }
+
+        return results;
+    }
+
     /// <summary>Incremental KISS deframer for stream reads.</summary>
     public sealed class Deframer
     {

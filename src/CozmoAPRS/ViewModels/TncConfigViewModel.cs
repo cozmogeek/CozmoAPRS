@@ -85,6 +85,7 @@ public partial class TncConfigViewModel : ViewModelBase
     public Array FlowControlOptions { get; } = Enum.GetValues(typeof(SerialFlowControlOption));
     public Array EolOptions { get; } = Enum.GetValues(typeof(EolCharOption));
     public Array ModeOptions { get; } = Enum.GetValues(typeof(TncMode));
+    public Array BluetoothLinkOptions { get; } = Enum.GetValues(typeof(BluetoothLinkKind));
 
     public bool IsNetworkMode => Mode == TncMode.NetworkKiss;
     public bool IsSerialMode => Mode == TncMode.SerialKiss;
@@ -125,7 +126,10 @@ public partial class TncConfigViewModel : ViewModelBase
 
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
-        BluetoothLink = value.Link;
+        // Ferrite dual-mode: prefer Auto (Classic SPP first) even if the picker entry was BLE.
+        BluetoothLink = BluetoothBleKissTransport.LooksLikeFerriteUartBridge(value.Name)
+            ? BluetoothLinkKind.Auto
+            : value.Link;
     }
 
     partial void OnBluetoothAddressChanged(string value)

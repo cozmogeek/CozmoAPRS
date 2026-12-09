@@ -84,7 +84,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.8"
                                    FontSize="12"
-                                   Text="Classic SPP (Mobilinkd, DigiRig BT, …) and BLE GATT (Radtel KISS(BLE), Mobilinkd BLE-KISS, Nordic UART) are supported. Opening this dialog does not scan — click Refresh when you want to pick a different device." />
+                                   Text="Classic SPP (Mobilinkd, DigiRig BT, Ferrite) and BLE GATT (Radtel/Mobilinkd/NUS) are supported. Ferrite KISS TX prefers Classic SPP or Auto (plain Bluetooth serial). Opening this dialog does not scan — click Refresh to pick a device." />
                         <DockPanel>
                             <Button DockPanel.Dock="Right"
                                     Content="Refresh"
@@ -106,6 +106,14 @@
                                    Opacity="0.75"
                                    FontSize="12"
                                    IsVisible="{Binding BluetoothStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="Bluetooth link" />
+                        <ComboBox ItemsSource="{Binding BluetoothLinkOptions}"
+                                  SelectedItem="{Binding BluetoothLink}"
+                                  HorizontalAlignment="Stretch" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   Text="Auto = Classic SPP first, then BLE. Use Auto or Classic SPP for Ferrite if BLE shows TX OK but the radio does not key." />
                         <TextBlock Text="Bluetooth address" />
                         <TextBox Text="{Binding BluetoothAddress}"
                                  PlaceholderText="AA:BB:CC:DD:EE:FF" />

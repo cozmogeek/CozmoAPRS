@@ -289,8 +289,16 @@ public class BluetoothKissTncTests
     {
         const GattCharacteristicProperties both =
             GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse;
+        // FFE1 fallback (UART dump) uses WNR; FF31 KISS uses WR.
         Assert.False(BluetoothBleKissTransport.PreferWriteMode("FFE1", both));
         Assert.True(BluetoothBleKissTransport.PreferWriteMode("FF31", both));
+    }
+
+    [Fact]
+    public void BluetoothLinkKind_IncludesAutoForSppFirst()
+    {
+        Assert.Contains(BluetoothLinkKind.Auto, Enum.GetValues<BluetoothLinkKind>());
+        Assert.True(BluetoothBleKissTransport.LooksLikeFerriteUartBridge("walkie-talkie"));
     }
 
     [Fact]

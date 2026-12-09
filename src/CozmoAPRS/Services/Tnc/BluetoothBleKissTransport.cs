@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using CozmoAPRS.Models.Settings;
+using CozmoAPRS.Protocol;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
@@ -141,11 +142,7 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             var services = await DiscoverServicesWithRetryAsync(device, raw, cancellationToken)
                 .ConfigureAwait(false);
 
-            var bound = await TryBindProfileAsync(
-                    services,
-                    _settings.BluetoothDeviceName,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            var bound = await TryBindProfileAsync(services, cancellationToken).ConfigureAwait(false);
             if (bound is null)
             {
                 throw new InvalidOperationException(
@@ -243,50 +240,63 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         if (!_open)
             throw new InvalidOperationException("BLE KISS transport is not open.");
 
-        // Full KISS (TXDELAY + data FEND…FEND) — chunked ≤ UART MTU for Radtel/Ferrite.
+        // Full KISS (TXDELAY + data FEND…FEND) — chunked ≤ UART MTU; pace between KISS frames.
         var payload = data.ToArray();
         if (payload.Length == 0)
             return;
 
-        var offset = 0;
+        var frames = KissFraming.SplitFrames(payload);
+        if (frames.Count == 0)
+            frames.Add(payload);
+
         var chunks = 0;
+        var bytesSent = 0;
         var mode = _writeWithResponse ? "WR" : "WNR";
         try
         {
-            while (offset < payload.Length)
+            for (var fi = 0; fi < frames.Count; fi++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!ProbeHealthy())
-                    throw new InvalidOperationException($"BLE link lost while writing ({EndpointDescription}).");
-
-                var len = Math.Min(_chunkSize, payload.Length - offset);
-                var chunk = payload.AsSpan(offset, len).ToArray();
-                offset += len;
-                chunks++;
-
-                var writer = new DataWriter();
-                writer.WriteBytes(chunk);
-                var buffer = writer.DetachBuffer();
-
-                var status = await WriteChunkAsync(tx, buffer, cancellationToken).ConfigureAwait(false);
-                if (status != GattCommunicationStatus.Success)
+                var frame = frames[fi];
+                var offset = 0;
+                while (offset < frame.Length)
                 {
-                    _lastWriteSummary =
-                        $"FAIL {_profileName}/{_txCharLabel}+{mode}: chunk#{chunks} {len}B status={status} " +
-                        $"(sent {offset - len}/{payload.Length}B, chunkCap={_chunkSize})";
-                    throw new InvalidOperationException(
-                        $"BLE write failed ({_profileName}/{_txCharLabel}, " +
-                        $"{(_writeWithResponse ? "write-with-response" : "write-without-response")}, " +
-                        $"chunk {len}B): {status}");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!ProbeHealthy())
+                        throw new InvalidOperationException($"BLE link lost while writing ({EndpointDescription}).");
+
+                    var len = Math.Min(_chunkSize, frame.Length - offset);
+                    var chunk = frame.AsSpan(offset, len).ToArray();
+                    offset += len;
+                    bytesSent += len;
+                    chunks++;
+
+                    var writer = new DataWriter();
+                    writer.WriteBytes(chunk);
+                    var buffer = writer.DetachBuffer();
+
+                    var status = await WriteChunkAsync(tx, buffer, cancellationToken).ConfigureAwait(false);
+                    if (status != GattCommunicationStatus.Success)
+                    {
+                        _lastWriteSummary =
+                            $"FAIL {_profileName}/{_txCharLabel}+{mode}: chunk#{chunks} {len}B status={status} " +
+                            $"(sent {bytesSent - len}/{payload.Length}B, chunkCap={_chunkSize})";
+                        throw new InvalidOperationException(
+                            $"BLE write failed ({_profileName}/{_txCharLabel}, " +
+                            $"{(_writeWithResponse ? "write-with-response" : "write-without-response")}, " +
+                            $"chunk {len}B): {status}");
+                    }
+
+                    if (offset < frame.Length)
+                    {
+                        var paceMs = InterChunkDelayMs(_profileName, _writeWithResponse);
+                        if (paceMs > 0)
+                            await Task.Delay(paceMs, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
-                // Pace UART-bridge radios between ATT writes (RadioChat ~50 ms).
-                if (offset < payload.Length)
-                {
-                    var paceMs = InterChunkDelayMs(_profileName, _writeWithResponse);
-                    if (paceMs > 0)
-                        await Task.Delay(paceMs, cancellationToken).ConfigureAwait(false);
-                }
+                // RadioChat ~80 ms between KISS frames (TXDELAY then data).
+                if (fi + 1 < frames.Count && IsRadtelUartBridge)
+                    await Task.Delay(RadtelInterFrameDelayMs, cancellationToken).ConfigureAwait(false);
             }
 
             if (IsRadtelUartBridge)
@@ -294,13 +304,13 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
             _lastWriteSummary =
                 $"OK {_profileName}/{_txCharLabel}+{mode}: {payload.Length}B in {chunks}×≤{_chunkSize}B " +
-                $"(pace {InterChunkDelayMs(_profileName, _writeWithResponse)}ms)";
+                $"({frames.Count} KISS frame(s), pace {InterChunkDelayMs(_profileName, _writeWithResponse)}ms)";
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
             _lastWriteSummary =
                 $"FAIL {_profileName}/{_txCharLabel}+{mode}: {ex.Message} " +
-                $"(after {chunks} chunks / {offset}/{payload.Length}B)";
+                $"(after {chunks} chunks / {bytesSent}/{payload.Length}B)";
             throw;
         }
     }
@@ -315,8 +325,9 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         {
             return
                 $"TNC TX detail: {_lastWriteSummary}. " +
-                "Ferrite: confirm MENU KISS + Bluetooth + BT On. " +
-                "If GATT OK but no RF, try Classic SPP (same KISS bytes) — Ferrite BT module is UART.";
+                "Ferrite: MENU 0 5 3 must be KISS (not only APRS On), port Bluetooth, ≥0.9.10. " +
+                "GATT OK without PTT → switch link to Classic SPP or Auto (plain Bluetooth serial). " +
+                "No CPS/AT unlock on KISS path; FFE1 is Console LINK, not KISS.";
         }
 
         return
@@ -676,7 +687,6 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
     private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile, string TxLabel)?> TryBindProfileAsync(
         IReadOnlyList<GattDeviceService> services,
-        string? deviceName,
         CancellationToken cancellationToken)
     {
         var kiss = await TryCharsAsync(services, KissService, KissTx, KissRx, cancellationToken)
@@ -684,35 +694,26 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         if (kiss is not null)
             return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS", "KTS_TX");
 
-        // Radtel / Ferrite: notify on FFE0/FFE1.
-        // Ferrite Console LINK uses FFE1 WriteWithoutResponse (FF31 unused). Stock Radtel KISS uses FF31.
+        // Radtel / Ferrite KISS: stock + community BLE-KISS write FF31 (WR).
+        // FFE1 WNR is Ferrite *Console LINK* (COBS), not KISS — do not prefer it for KISS TX.
+        // Classic SPP is preferred overall for Ferrite (see KissTncService Auto / SPP-first).
         if (TryFindService(services, RadtelService, out var radtelSvc))
         {
             var rx = await FindCharAsync(radtelSvc, RadtelNotify, cancellationToken).ConfigureAwait(false);
             if (rx is not null)
             {
-                (GattCharacteristic Char, string Label)? txPick = null;
+                var txPick = await FindWriteCandidateAsync(
+                        services,
+                        radtelSvc,
+                        cancellationToken,
+                        (RadtelWritePreferred, "FF31"),
+                        (RadtelWriteAlt, "FFE2"))
+                    .ConfigureAwait(false);
 
-                if (LooksLikeFerriteUartBridge(deviceName) && IsWritable(rx))
+                if (txPick is null && IsWritable(rx))
                 {
-                    // Match Ferrite Bluetooth UART path: FFE1 paced WNR.
+                    // Last resort only: some bridges dump UART on FFE1.
                     txPick = (rx, "FFE1");
-                }
-                else
-                {
-                    txPick = await FindWriteCandidateAsync(
-                            services,
-                            radtelSvc,
-                            cancellationToken,
-                            (RadtelWritePreferred, "FF31"),
-                            (RadtelWriteAlt, "FFE2"))
-                        .ConfigureAwait(false);
-
-                    if (txPick is null && IsWritable(rx))
-                    {
-                        // Last resort: some firmwares accept KISS writes on FFE1 (same as notify).
-                        txPick = (rx, "FFE1");
-                    }
                 }
 
                 if (txPick is not null)
