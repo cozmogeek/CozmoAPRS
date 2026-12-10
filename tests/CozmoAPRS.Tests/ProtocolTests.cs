@@ -141,4 +141,45 @@ public class ProtocolTests
             new byte[] { KissFraming.Fend, KissFraming.CmdData, 0xAA, 0xBB, KissFraming.Fend },
             frames[1]);
     }
+
+    [Fact]
+    public void Benshi_RegisterNotification_IsHtStatusChanged()
+    {
+        var msg = BenshiCodec.BuildRegisterHtStatusChanged();
+        Assert.Equal(5, msg.Length);
+        Assert.Equal(0x00, msg[0]);
+        Assert.Equal(BenshiCodec.GroupBasic, msg[1]);
+        Assert.Equal(0x00, msg[2]);
+        Assert.Equal(BenshiCodec.CmdRegisterNotification, msg[3]);
+        Assert.Equal(BenshiCodec.EventHtStatusChanged, msg[4]);
+    }
+
+    [Fact]
+    public void Benshi_EncodeDecode_RoundTripsAx25_AcrossFragments()
+    {
+        var ax25 = Enumerable.Range(0, 40).Select(i => (byte)i).ToArray();
+        var codec = new BenshiCodec();
+        // Force multiple HT_SEND_DATA messages (header 4 + flag 1 + payload).
+        var msgs = codec.Encode(ax25, maxWriteBytes: 20);
+        Assert.True(msgs.Count > 1);
+
+        var rx = new BenshiCodec();
+        var outFrames = new List<byte[]>();
+        foreach (var msg in msgs)
+        {
+            // TX path uses CmdHtSendData; RX path uses EVENT_NOTIFICATION + DATA_RXD.
+            // Build a synthetic indication that mirrors fragment flags/payload.
+            Assert.Equal(BenshiCodec.GroupBasic, (msg[0] << 8) | msg[1]);
+            var cmd = ((msg[2] << 8) | msg[3]) & 0x7FFF;
+            Assert.Equal(BenshiCodec.CmdHtSendData, cmd);
+            var body = msg.AsSpan(4);
+            var indicate = BenshiCodec.BuildMessage(
+                BenshiCodec.CmdEventNotification,
+                [(byte)BenshiCodec.EventDataRxd, .. body.ToArray()]);
+            outFrames.AddRange(rx.Decode(indicate));
+        }
+
+        Assert.Single(outFrames);
+        Assert.Equal(ax25, outFrames[0]);
+    }
 }

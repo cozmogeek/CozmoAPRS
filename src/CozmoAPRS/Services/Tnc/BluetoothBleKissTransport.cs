@@ -11,10 +11,8 @@ using Windows.Storage.Streams;
 namespace CozmoAPRS.Services.Tnc;
 
 /// <summary>
-/// BLE GATT KISS transport. Auto-detects common TNC profiles:
-/// Mobilinkd/aprs.fi BLE-KISS, Radtel FFE0/FFE1/FF31, Nordic UART (NUS).
-/// Keeps the GATT session alive, wakes the peripheral with a short LE scan when
-/// needed, and retries discovery instead of failing immediately on Unreachable.
+/// BLE GATT TNC transport. Auto-detects:
+/// Mobilinkd BLE-KISS, Benshi (BTECH UV-PRO / UV-50), Radtel FFE0/FFE1/FF31, Nordic UART.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
 public sealed class BluetoothBleKissTransport : IKissTransport
@@ -23,6 +21,11 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     private static readonly Guid KissService = Guid.Parse("00000001-ba2a-46c9-ae49-01b0961f68bb");
     private static readonly Guid KissTx = Guid.Parse("00000002-ba2a-46c9-ae49-01b0961f68bb");
     private static readonly Guid KissRx = Guid.Parse("00000003-ba2a-46c9-ae49-01b0961f68bb");
+
+    // Benshi / BTECH UV-PRO (RadioChat / benlink) — NOT KISS
+    private static readonly Guid BenshiService = Guid.Parse("00001100-d102-11e1-9b23-00025b00a5a5");
+    private static readonly Guid BenshiWrite = Guid.Parse("00001101-d102-11e1-9b23-00025b00a5a5");
+    private static readonly Guid BenshiIndicate = Guid.Parse("00001102-d102-11e1-9b23-00025b00a5a5");
 
     // Radtel RT-950 Pro and similar FFE0 serial-style KISS
     private static readonly Guid RadtelService = Guid.Parse("0000FFE0-0000-1000-8000-00805F9B34FB");
@@ -57,10 +60,12 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     private string _profileName = "BLE";
     private string _txCharLabel = "TX";
     private bool _writeWithResponse = true;
+    private bool _useIndicate;
     private int _chunkSize = 20;
     private bool _open;
     private int _consecutiveProbeFailures;
     private string _lastWriteSummary = string.Empty;
+    private BenshiCodec? _benshi;
 
     /// <summary>
     /// Stock Radtel firmware accepts FF31 writes but often does not key PTT (community: RX-only).
@@ -72,6 +77,10 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
     public bool IsRadtelUartBridge =>
         _profileName.StartsWith("Radtel", StringComparison.Ordinal);
+
+    /// <summary>BTECH UV-PRO / UV-50 Benshi profile (AX.25 in HT_SEND_DATA, not KISS).</summary>
+    public bool IsBenshiProfile =>
+        string.Equals(_profileName, "Benshi", StringComparison.Ordinal);
 
     /// <summary>Last successful or attempted WriteAsync summary for amber-log TX diagnostics.</summary>
     public string LastWriteSummary => _lastWriteSummary;
@@ -150,16 +159,18 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             if (bound is null)
             {
                 throw new InvalidOperationException(
-                    $"No supported BLE KISS GATT profile on {raw} (tried Mobilinkd BLE-KISS, Radtel FFE0, Nordic UART). " +
-                    "On Radtel/Ferrite: enable KISS + Bluetooth and disconnect any programming app.");
+                    $"No supported BLE TNC GATT profile on {raw} " +
+                    "(tried Mobilinkd BLE-KISS, Benshi/UV-PRO, Radtel FFE0, Nordic UART). " +
+                    "UV-PRO/UV-50: pair BLE and leave Classic SPP alone. Radtel/Ferrite: enable KISS + BT.");
             }
 
             _profileName = bound.Value.Profile;
             _tx = bound.Value.Tx;
             _rxChar = bound.Value.Rx;
             _txCharLabel = bound.Value.TxLabel;
-            // FF31 / BLE-KISS: prefer write-with-response.
-            // FFE1 Ferrite UART bridge: prefer write-without-response (Ferrite Console LINK path).
+            _useIndicate = bound.Value.UseIndicate;
+            _benshi = IsBenshiProfile ? new BenshiCodec() : null;
+            // Benshi / FF31 / BLE-KISS: write-with-response. FFE1 Ferrite: WNR.
             _writeWithResponse = PreferWriteMode(_txCharLabel, _tx.CharacteristicProperties);
 
             if (!_tx.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write) &&
@@ -171,13 +182,22 @@ public sealed class BluetoothBleKissTransport : IKissTransport
             if (!_rxChar.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Notify) &&
                 !_rxChar.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Indicate))
             {
-                throw new InvalidOperationException($"BLE RX characteristic does not support notify ({_profileName}).");
+                throw new InvalidOperationException($"BLE RX characteristic does not support notify/indicate ({_profileName}).");
             }
 
-            await SubscribeNotifyAsync(_rxChar, cancellationToken).ConfigureAwait(false);
+            await SubscribeNotifyAsync(_rxChar, _useIndicate, cancellationToken).ConfigureAwait(false);
             _rxChar.ValueChanged += OnRxValueChanged;
             var negotiated = await NegotiateChunkSizeAsync(device, cancellationToken).ConfigureAwait(false);
             _chunkSize = CapChunkForProfile(_profileName, negotiated);
+
+            if (_benshi is not null)
+            {
+                // Radio stays silent until HT_STATUS_CHANGED is registered (enables DATA_RXD).
+                await WriteRawGattAsync(
+                        BenshiCodec.BuildRegisterHtStatusChanged(),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             device.ConnectionStatusChanged += OnConnectionStatusChanged;
             _device = device;
@@ -235,20 +255,92 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
         try { device?.Dispose(); } catch { /* ignore */ }
 
+        _benshi?.Reset();
+        _benshi = null;
+        _useIndicate = false;
         while (_rx.TryDequeue(out _)) { }
     }
 
     public async Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
     {
-        var tx = _tx ?? throw new InvalidOperationException("BLE KISS transport is not open.");
-        if (!_open)
+        if (_tx is null || !_open)
             throw new InvalidOperationException("BLE KISS transport is not open.");
 
-        // Full KISS (TXDELAY + data FEND…FEND) — chunked ≤ UART MTU; pace between KISS frames.
         var payload = data.ToArray();
         if (payload.Length == 0)
             return;
 
+        if (_benshi is not null)
+        {
+            await WriteBenshiAsync(payload, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await WriteKissStreamAsync(payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Amber-log hint after a GATT-accepted TX (RF key-up is radio-side).</summary>
+    public string GetPostTxHint()
+    {
+        if (IsBenshiProfile)
+        {
+            return
+                $"TNC TX detail: {_lastWriteSummary}. " +
+                "Benshi/UV-PRO: AX.25 via HT_SEND_DATA (not KISS). Ensure APRS/digital mode on the radio.";
+        }
+
+        if (!IsRadtelUartBridge)
+            return $"TNC TX detail: {_lastWriteSummary}";
+
+        if (LooksLikeFerriteUartBridge(_settings.BluetoothDeviceName))
+        {
+            return
+                $"TNC TX detail: {_lastWriteSummary}. " +
+                "Ferrite BLE path: FFE1 WNR + TXDELAY 300ms + ≤20B pace (aprsdroid/RadioChat-style). " +
+                "MENU 0 5 3=KISS (not only On), port Bluetooth, firmware ≥0.9.10. " +
+                "No CPS unlock. If still no RF, check radio TX refused screen.";
+        }
+
+        return
+            $"TNC TX detail: {_lastWriteSummary}. " +
+            "Stock Radtel BLE often accepts writes without keying PTT (RX-only). " +
+            "Ferrite KISS mode or Classic SPP may be required for RF TX.";
+    }
+
+    private async Task WriteBenshiAsync(byte[] payload, CancellationToken cancellationToken)
+    {
+        var benshi = _benshi ?? throw new InvalidOperationException("Benshi codec missing.");
+        // KissTncService may still wrap AX.25 in KISS — unwrap data frames; else treat as AX.25.
+        var ax25 = UnwrapKissDataPayload(payload) ?? payload;
+        var messages = benshi.Encode(ax25, _chunkSize);
+        var mode = _writeWithResponse ? "WR" : "WNR";
+        var n = 0;
+        try
+        {
+            foreach (var msg in messages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!ProbeHealthy())
+                    throw new InvalidOperationException($"BLE link lost while writing ({EndpointDescription}).");
+
+                // Atomic GATT write — do not split a Benshi message across ATT PDUs.
+                await WriteRawGattAsync(msg, cancellationToken).ConfigureAwait(false);
+                n++;
+            }
+
+            _lastWriteSummary =
+                $"OK Benshi/{_txCharLabel}+{mode}: AX.25 {ax25.Length}B → {n} HT_SEND_DATA msg(s)";
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            _lastWriteSummary = $"FAIL Benshi/{_txCharLabel}+{mode}: {ex.Message} (after {n} msgs)";
+            throw;
+        }
+    }
+
+    private async Task WriteKissStreamAsync(byte[] payload, CancellationToken cancellationToken)
+    {
+        var tx = _tx!;
         var frames = KissFraming.SplitFrames(payload);
         if (frames.Count == 0)
             frames.Add(payload);
@@ -298,7 +390,6 @@ public sealed class BluetoothBleKissTransport : IKissTransport
                     }
                 }
 
-                // RadioChat ~80 ms between KISS frames (TXDELAY then data).
                 if (fi + 1 < frames.Count && IsRadtelUartBridge)
                     await Task.Delay(RadtelInterFrameDelayMs, cancellationToken).ConfigureAwait(false);
             }
@@ -319,25 +410,33 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         }
     }
 
-    /// <summary>Amber-log hint after a GATT-accepted TX (RF key-up is radio-side).</summary>
-    public string GetPostTxHint()
+    private async Task WriteRawGattAsync(byte[] bytes, CancellationToken cancellationToken)
     {
-        if (!IsRadtelUartBridge)
-            return $"TNC TX detail: {_lastWriteSummary}";
-
-        if (LooksLikeFerriteUartBridge(_settings.BluetoothDeviceName))
+        var tx = _tx ?? throw new InvalidOperationException("BLE TX characteristic missing.");
+        var writer = new DataWriter();
+        writer.WriteBytes(bytes);
+        var status = await WriteChunkAsync(tx, writer.DetachBuffer(), cancellationToken).ConfigureAwait(false);
+        if (status != GattCommunicationStatus.Success)
         {
-            return
-                $"TNC TX detail: {_lastWriteSummary}. " +
-                "Ferrite BLE path: FFE1 WNR + TXDELAY 300ms + ≤20B pace (aprsdroid/RadioChat-style). " +
-                "MENU 0 5 3=KISS (not only On), port Bluetooth, firmware ≥0.9.10. " +
-                "No CPS unlock. If still no RF, check radio TX refused screen.";
+            throw new InvalidOperationException(
+                $"BLE write failed ({_profileName}/{_txCharLabel}): {status}");
         }
+    }
 
-        return
-            $"TNC TX detail: {_lastWriteSummary}. " +
-            "Stock Radtel BLE often accepts writes without keying PTT (RX-only). " +
-            "Ferrite KISS mode or Classic SPP may be required for RF TX.";
+    /// <summary>
+    /// If <paramref name="payload"/> is KISS, return the longest deframed body (AX.25 data;
+    /// TXDELAY params are 1 byte). Null if not KISS.
+    /// </summary>
+    public static byte[]? UnwrapKissDataPayload(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length == 0 || payload[0] != KissFraming.Fend)
+            return null;
+
+        var decoded = new KissFraming.Deframer().Push(payload).ToList();
+        if (decoded.Count == 0)
+            return null;
+
+        return decoded.OrderByDescending(p => p.Length).First();
     }
 
     private async Task<GattCommunicationStatus> WriteChunkAsync(
@@ -375,10 +474,13 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         props.HasFlag(GattCharacteristicProperties.Write);
 
     /// <summary>
-    /// FF31 / BLE-KISS → write-with-response; FFE1 Ferrite UART bridge → write-without-response when available.
+    /// Benshi / FF31 / BLE-KISS → write-with-response; FFE1 Ferrite UART → WNR when available.
     /// </summary>
     public static bool PreferWriteMode(string txCharLabel, GattCharacteristicProperties props)
     {
+        if (string.Equals(txCharLabel, "BENSHI-TX", StringComparison.OrdinalIgnoreCase))
+            return PreferWriteWithResponse(props) || props.HasFlag(GattCharacteristicProperties.Write);
+
         if (string.Equals(txCharLabel, "FFE1", StringComparison.OrdinalIgnoreCase) &&
             props.HasFlag(GattCharacteristicProperties.WriteWithoutResponse))
         {
@@ -473,10 +575,25 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
             var bytes = new byte[len];
             reader.ReadBytes(bytes);
-            foreach (var b in bytes)
-                _rx.Enqueue(b);
+
+            if (_benshi is not null)
+            {
+                foreach (var ax25 in _benshi.Decode(bytes))
+                {
+                    // Present as KISS to KissTncService read loop / Deframer.
+                    foreach (var b in KissFraming.Encode(ax25))
+                        _rx.Enqueue(b);
+                    try { _rxSignal.Release(); } catch (SemaphoreFullException) { /* ignore */ }
+                }
+            }
+            else
+            {
+                foreach (var b in bytes)
+                    _rx.Enqueue(b);
+                try { _rxSignal.Release(); } catch (SemaphoreFullException) { /* ignore */ }
+            }
+
             _consecutiveProbeFailures = 0;
-            try { _rxSignal.Release(); } catch (SemaphoreFullException) { /* ignore */ }
         }
         catch
         {
@@ -487,8 +604,8 @@ public sealed class BluetoothBleKissTransport : IKissTransport
     private static string FormatOpenFailure(string address, Exception ex)
     {
         var tip =
-            "Tips: keep the radio awake/unlocked, enable APRS→KISS(BLE), close Radtel CPS / other BLE apps, " +
-            "then retry (reconnect uses the configured delay, not a long backoff).";
+            "Tips: UV-PRO/UV-50 use BleGatt (Benshi), not Classic SPP. " +
+            "Radtel/Ferrite: APRS→KISS(BLE), close CPS / other BLE apps, then retry.";
         return $"BLE open failed for {address}: {ex.Message}. {tip}";
     }
 
@@ -655,19 +772,26 @@ public sealed class BluetoothBleKissTransport : IKissTransport
 
     private static async Task SubscribeNotifyAsync(
         GattCharacteristic rx,
+        bool preferIndicate,
         CancellationToken cancellationToken)
     {
-        var cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(
-                GattClientCharacteristicConfigurationDescriptorValue.Notify)
+        // Benshi UV-PRO: indications only — Notify CCCD looks healthy but delivers nothing.
+        var primary = preferIndicate
+            ? GattClientCharacteristicConfigurationDescriptorValue.Indicate
+            : GattClientCharacteristicConfigurationDescriptorValue.Notify;
+        var secondary = preferIndicate
+            ? GattClientCharacteristicConfigurationDescriptorValue.Notify
+            : GattClientCharacteristicConfigurationDescriptorValue.Indicate;
+
+        var cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(primary)
             .AsTask(cancellationToken).ConfigureAwait(false);
         if (cccd == GattCommunicationStatus.Success)
             return;
 
-        cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(
-                GattClientCharacteristicConfigurationDescriptorValue.Indicate)
+        cccd = await rx.WriteClientCharacteristicConfigurationDescriptorAsync(secondary)
             .AsTask(cancellationToken).ConfigureAwait(false);
         if (cccd != GattCommunicationStatus.Success)
-            throw new InvalidOperationException($"BLE notify subscribe failed: {cccd}");
+            throw new InvalidOperationException($"BLE notify/indicate subscribe failed: {cccd}");
     }
 
     private static async Task<int> NegotiateChunkSizeAsync(
@@ -689,7 +813,7 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         return 20;
     }
 
-    private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile, string TxLabel)?> TryBindProfileAsync(
+    private static async Task<(GattCharacteristic Tx, GattCharacteristic Rx, string Profile, string TxLabel, bool UseIndicate)?> TryBindProfileAsync(
         IReadOnlyList<GattDeviceService> services,
         string? deviceName,
         CancellationToken cancellationToken)
@@ -697,7 +821,16 @@ public sealed class BluetoothBleKissTransport : IKissTransport
         var kiss = await TryCharsAsync(services, KissService, KissTx, KissRx, cancellationToken)
             .ConfigureAwait(false);
         if (kiss is not null)
-            return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS", "KTS_TX");
+            return (kiss.Value.Tx, kiss.Value.Rx, "BLE-KISS", "KTS_TX", false);
+
+        // Benshi / BTECH UV-PRO / UV-50 — vendor GATT, indications, HT_SEND_DATA (not KISS).
+        if (TryFindService(services, BenshiService, out var benshiSvc))
+        {
+            var rx = await FindCharAsync(benshiSvc, BenshiIndicate, cancellationToken).ConfigureAwait(false);
+            var tx = await FindCharAsync(benshiSvc, BenshiWrite, cancellationToken).ConfigureAwait(false);
+            if (rx is not null && tx is not null && IsWritable(tx))
+                return (tx, rx, "Benshi", "BENSHI-TX", true);
+        }
 
         // Radtel FFE0:
         // - Ferrite / aprsdroid-ble: KISS over BT UART on FFE1 WNR (20B paced) — same char as notify.
@@ -729,14 +862,14 @@ public sealed class BluetoothBleKissTransport : IKissTransport
                 }
 
                 if (txPick is not null)
-                    return (txPick.Value.Char, rx, "Radtel-FFE0", txPick.Value.Label);
+                    return (txPick.Value.Char, rx, "Radtel-FFE0", txPick.Value.Label, false);
             }
         }
 
         var nus = await TryCharsAsync(services, NusService, NusTxWrite, NusRxNotify, cancellationToken)
             .ConfigureAwait(false);
         if (nus is not null)
-            return (nus.Value.Tx, nus.Value.Rx, "Nordic-UART", "NUS_TX");
+            return (nus.Value.Tx, nus.Value.Rx, "Nordic-UART", "NUS_TX", false);
 
         return null;
     }

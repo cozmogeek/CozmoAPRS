@@ -84,7 +84,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.8"
                                    FontSize="12"
-                                   Text="Classic SPP (Mobilinkd, DigiRig BT, Ferrite) and BLE GATT (Radtel/Mobilinkd/NUS) are supported. Ferrite KISS TX prefers Classic SPP or Auto (plain Bluetooth serial). Opening this dialog does not scan — click Refresh to pick a device." />
+                                   Text="Classic SPP (Mobilinkd, DigiRig BT, Ferrite) and BLE GATT (UV-PRO/UV-50 Benshi, Radtel/Ferrite, Mobilinkd, NUS). UV-PRO uses Benshi over BLE — not KISS Classic SPP. Opening this dialog does not scan — click Refresh to pick a device." />
                         <DockPanel>
                             <Button DockPanel.Dock="Right"
                                     Content="Refresh"
@@ -113,7 +113,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.75"
                                    FontSize="12"
-                                   Text="BleGatt for Radtel/Ferrite (usually BLE-only). Auto = brief Classic probe then BLE (does not block BLE). Classic SPP only if the device has RFCOMM." />
+                                   Text="BleGatt for UV-PRO/UV-50 (Benshi) and Radtel/Ferrite (BLE-only). Auto = brief Classic probe then BLE (skipped for UV-PRO names). Classic SPP only if the device has RFCOMM." />
                         <TextBlock Text="Bluetooth address" />
                         <TextBox Text="{Binding BluetoothAddress}"
                                  PlaceholderText="AA:BB:CC:DD:EE:FF" />

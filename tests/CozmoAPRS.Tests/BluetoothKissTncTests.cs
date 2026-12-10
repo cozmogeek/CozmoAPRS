@@ -290,9 +290,52 @@ public class BluetoothKissTncTests
     {
         const GattCharacteristicProperties both =
             GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse;
-        // FFE1 fallback (UART dump) uses WNR; FF31 KISS uses WR.
+        // FFE1 fallback (UART dump) uses WNR; FF31 KISS uses WR; Benshi prefers WR.
         Assert.False(BluetoothBleKissTransport.PreferWriteMode("FFE1", both));
         Assert.True(BluetoothBleKissTransport.PreferWriteMode("FF31", both));
+        Assert.True(BluetoothBleKissTransport.PreferWriteMode("BENSHI-TX", both));
+    }
+
+    [Theory]
+    [InlineData("UV-PRO", true)]
+    [InlineData("BTECH UV-50 Pro", true)]
+    [InlineData("VR-N76", true)]
+    [InlineData("GA-5WB", true)]
+    [InlineData("walkie-talkie", false)]
+    [InlineData("RT-950 Pro", false)]
+    public void Benshi_DetectsUvProFamilyNames(string name, bool expected) =>
+        Assert.Equal(expected, Protocol.BenshiCodec.LooksLikeBenshiName(name));
+
+    [Fact]
+    public void SelectingUvProDevice_ForcesBleGatt()
+    {
+        var settings = TestSettings.Create();
+        var catalog = new FakeBluetoothCatalog(
+        [
+            new BluetoothDeviceInfo
+            {
+                Address = "AA:BB:CC:DD:EE:FF",
+                Name = "UV-PRO",
+                IsPaired = true,
+                Link = BluetoothLinkKind.ClassicSpp
+            }
+        ]);
+        var vm = new TncConfigViewModel(settings, catalog)
+        {
+            Mode = TncMode.BluetoothKiss
+        };
+        vm.SelectedBluetoothDevice = catalog.ListDevices()[0];
+        Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
+    }
+
+    [Fact]
+    public void UnwrapKissDataPayload_ReturnsAx25FromTxDelayBundle()
+    {
+        var ax25 = new byte[] { 0xAA, 0xBB, 0xCC, 0xDD };
+        var kiss = Protocol.KissFraming.EncodeWithTxDelay(ax25, txDelayUnits: 30);
+        var unwrapped = BluetoothBleKissTransport.UnwrapKissDataPayload(kiss);
+        Assert.Equal(ax25, unwrapped);
+        Assert.Null(BluetoothBleKissTransport.UnwrapKissDataPayload([0x01, 0x02]));
     }
 
     [Fact]

@@ -126,8 +126,10 @@ public partial class TncConfigViewModel : ViewModelBase
 
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
-        // Radtel/Ferrite walkie-talkie is typically BLE-only — keep BleGatt (no SPP delay).
-        BluetoothLink = value.Link;
+        // UV-PRO / UV-50 (Benshi) and Radtel/Ferrite are BLE-only — never Classic SPP.
+        BluetoothLink = Protocol.BenshiCodec.LooksLikeBenshiName(value.Name)
+            ? BluetoothLinkKind.BleGatt
+            : value.Link;
     }
 
     partial void OnBluetoothAddressChanged(string value)

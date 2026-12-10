@@ -133,9 +133,18 @@ public sealed class KissTncService : IKissTncService
 
             if (transport is BluetoothBleKissTransport ble)
             {
-                RaiseConnectionFailed(
-                    $"TNC: BLE KISS up — {ble.EndpointDescription} " +
-                    $"(chunk≤{BluetoothBleKissTransport.RadtelUartMaxChunkBytes}B if Radtel/Ferrite UART).");
+                if (ble.IsBenshiProfile)
+                {
+                    RaiseConnectionFailed(
+                        $"TNC: Benshi BLE up — {ble.EndpointDescription} " +
+                        "(UV-PRO/UV-50: HT_SEND_DATA AX.25, not KISS; Classic SPP skipped).");
+                }
+                else
+                {
+                    RaiseConnectionFailed(
+                        $"TNC: BLE KISS up — {ble.EndpointDescription} " +
+                        $"(chunk≤{BluetoothBleKissTransport.RadtelUartMaxChunkBytes}B if Radtel/Ferrite UART).");
+                }
 
                 if (BluetoothBleKissTransport.LooksLikeFerriteUartBridge(clone.BluetoothDeviceName))
                 {
@@ -180,14 +189,24 @@ public sealed class KissTncService : IKissTncService
     }
 
     /// <summary>
-    /// Classic SPP, BLE GATT, or Auto. Radtel/Ferrite are often BLE-only — BleGatt never
-    /// probes SPP. Auto probes Classic with a short timeout that does not cancel BLE.
+    /// Classic SPP, BLE GATT, or Auto. UV-PRO/UV-50 (Benshi) and Radtel/Ferrite are BLE —
+    /// never probe Classic SPP for Benshi names (RFCOMM → unreachable network).
+    /// Auto probes Classic briefly only for non-Benshi devices.
     /// </summary>
     private async Task<IKissTransport> OpenBluetoothTransportAsync(
         TncSettings clone,
         CancellationToken cancellationToken)
     {
         var link = clone.BluetoothLink;
+        var benshiName = BenshiCodec.LooksLikeBenshiName(clone.BluetoothDeviceName);
+
+        // Classic SPP on UV-PRO yields "socket operation attempted to an unreachable network".
+        if (benshiName && link != BluetoothLinkKind.BleGatt)
+        {
+            RaiseConnectionFailed(
+                "TNC: UV-PRO/UV-50 / Benshi → BleGatt only (skipping Classic SPP; no RFCOMM).");
+            link = BluetoothLinkKind.BleGatt;
+        }
 
         if (link == BluetoothLinkKind.ClassicSpp)
         {
@@ -255,6 +274,27 @@ public sealed class KissTncService : IKissTncService
         var transport = _transport;
         if (transport is null || State != ConnectionState.Connected)
             throw new InvalidOperationException("TNC is not connected.");
+
+        // Benshi (UV-PRO): raw AX.25 in HT_SEND_DATA — no KISS / no TXDELAY.
+        if (transport is BluetoothBleKissTransport { IsBenshiProfile: true } benshiTx)
+        {
+            RaiseConnectionFailed(
+                $"TNC TX → {_endpoint}: AX.25 {ax25Frame.Length}B via Benshi HT_SEND_DATA…");
+            try
+            {
+                await benshiTx.WriteAsync(ax25Frame, cancellationToken).ConfigureAwait(false);
+                _lastActivityUtc = UtcTimestamp.Now;
+                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: {benshiTx.LastWriteSummary}");
+                RaiseConnectionFailed(benshiTx.GetPostTxHint());
+            }
+            catch (Exception ex)
+            {
+                RaiseConnectionFailed($"TNC TX FAIL → {_endpoint}: {ex.Message}");
+                throw;
+            }
+
+            return;
+        }
 
         // Bluetooth handheld TNCs (Ferrite): TXDELAY ≥100 ms before data. No AX.25 FCS (TNC adds CRC).
         var kissPort = _settings.Current.Tnc.KissTxPort;
