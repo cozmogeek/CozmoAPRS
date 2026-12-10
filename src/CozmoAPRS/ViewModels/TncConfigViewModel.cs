@@ -126,10 +126,8 @@ public partial class TncConfigViewModel : ViewModelBase
 
         BluetoothAddress = value.Address;
         BluetoothDeviceName = value.Name;
-        // UV-PRO / UV-50 (Benshi) and Radtel/Ferrite are BLE-only — never Classic SPP.
-        BluetoothLink = Protocol.BenshiCodec.LooksLikeBenshiName(value.Name)
-            ? BluetoothLinkKind.BleGatt
-            : value.Link;
+        // UV-PRO / UV-50 (Benshi) are BLE-only — never Classic/Auto (Auto still probed SPP).
+        BluetoothLink = PreferBluetoothLink(value.Name, value.Link);
     }
 
     partial void OnBluetoothAddressChanged(string value)
@@ -161,7 +159,7 @@ public partial class TncConfigViewModel : ViewModelBase
             EolChar = tnc.EolChar;
             BluetoothAddress = tnc.BluetoothAddress ?? string.Empty;
             BluetoothDeviceName = tnc.BluetoothDeviceName ?? string.Empty;
-            BluetoothLink = tnc.BluetoothLink;
+            BluetoothLink = PreferBluetoothLink(tnc.BluetoothDeviceName, tnc.BluetoothLink);
         }
         finally
         {
@@ -320,13 +318,19 @@ public partial class TncConfigViewModel : ViewModelBase
                 string.Equals(d.Address, address.Trim(), StringComparison.OrdinalIgnoreCase));
             SelectedBluetoothDevice = match;
             if (match is not null)
-                BluetoothLink = match.Link;
+                BluetoothLink = PreferBluetoothLink(match.Name, match.Link);
         }
         finally
         {
             _suppressBluetoothSelectionSync = false;
         }
     }
+
+    /// <summary>UV-PRO/UV-50 must stay on BleGatt — Auto reintroduces Classic SPP probes.</summary>
+    private static BluetoothLinkKind PreferBluetoothLink(string? deviceName, BluetoothLinkKind requested) =>
+        Protocol.BenshiCodec.LooksLikeBenshiName(deviceName)
+            ? BluetoothLinkKind.BleGatt
+            : requested;
 
     public bool TryApply(out string? error)
     {
@@ -390,6 +394,8 @@ public partial class TncConfigViewModel : ViewModelBase
         tnc.EolChar = EolChar;
         tnc.BluetoothAddress = BluetoothDeviceCatalog.NormalizeAddress(BluetoothAddress);
         tnc.BluetoothDeviceName = BluetoothDeviceName.Trim();
+        // Coerce before save so Auto cannot stick on UV-PRO and re-probe Classic SPP.
+        BluetoothLink = PreferBluetoothLink(tnc.BluetoothDeviceName, BluetoothLink);
         tnc.BluetoothLink = BluetoothLink;
         _settings.Save();
         error = null;

@@ -298,7 +298,11 @@ public class BluetoothKissTncTests
 
     [Theory]
     [InlineData("UV-PRO", true)]
+    [InlineData("UV‐PRO", true)] // unicode hyphen U+2010
+    [InlineData("UV_PRO", true)]
+    [InlineData("uv pro", true)]
     [InlineData("BTECH UV-50 Pro", true)]
+    [InlineData("UV50PRO", true)]
     [InlineData("VR-N76", true)]
     [InlineData("GA-5WB", true)]
     [InlineData("walkie-talkie", false)]
@@ -325,6 +329,39 @@ public class BluetoothKissTncTests
             Mode = TncMode.BluetoothKiss
         };
         vm.SelectedBluetoothDevice = catalog.ListDevices()[0];
+        Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
+    }
+
+    [Fact]
+    public async Task TryApply_UvProWithAuto_CoercesToBleGatt()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Tnc.ComPort = string.Empty;
+        var catalog = new FakeBluetoothCatalog([]);
+        var vm = new TncConfigViewModel(settings, catalog)
+        {
+            Mode = TncMode.BluetoothKiss,
+            BluetoothAddress = "AA:BB:CC:DD:EE:FF",
+            BluetoothDeviceName = "UV-PRO",
+            BluetoothLink = BluetoothLinkKind.Auto
+        };
+        await WaitForScanIdleAsync(vm);
+
+        Assert.True(vm.TryApply(out var error), error);
+        Assert.Equal(BluetoothLinkKind.BleGatt, settings.Current.Tnc.BluetoothLink);
+        Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
+    }
+
+    [Fact]
+    public void LoadSettings_UvProAuto_CoercesToBleGatt()
+    {
+        var settings = TestSettings.Create();
+        settings.Current.Tnc.Mode = TncMode.BluetoothKiss;
+        settings.Current.Tnc.BluetoothAddress = "AA:BB:CC:DD:EE:FF";
+        settings.Current.Tnc.BluetoothDeviceName = "UV-PRO";
+        settings.Current.Tnc.BluetoothLink = BluetoothLinkKind.Auto;
+
+        var vm = new TncConfigViewModel(settings, new FakeBluetoothCatalog([]));
         Assert.Equal(BluetoothLinkKind.BleGatt, vm.BluetoothLink);
     }
 

@@ -198,14 +198,20 @@ public sealed class KissTncService : IKissTncService
         CancellationToken cancellationToken)
     {
         var link = clone.BluetoothLink;
-        var benshiName = BenshiCodec.LooksLikeBenshiName(clone.BluetoothDeviceName);
-
-        // Classic SPP on UV-PRO yields "socket operation attempted to an unreachable network".
-        if (benshiName && link != BluetoothLinkKind.BleGatt)
+        // UV-PRO / UV-50 Pro: never Classic SPP (Auto probe → "task was canceled" / unreachable network).
+        if (BenshiCodec.LooksLikeBenshiName(clone.BluetoothDeviceName))
         {
-            RaiseConnectionFailed(
-                "TNC: UV-PRO/UV-50 / Benshi → BleGatt only (skipping Classic SPP; no RFCOMM).");
-            link = BluetoothLinkKind.BleGatt;
+            if (link != BluetoothLinkKind.BleGatt)
+            {
+                RaiseConnectionFailed(
+                    "TNC: UV-PRO/UV-50 / Benshi → BleGatt only (skipping Classic SPP; no RFCOMM).");
+                PersistBluetoothLink(BluetoothLinkKind.BleGatt);
+            }
+
+            clone.BluetoothLink = BluetoothLinkKind.BleGatt;
+            var benshiBle = new BluetoothBleKissTransport(clone);
+            await benshiBle.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return benshiBle;
         }
 
         if (link == BluetoothLinkKind.ClassicSpp)
@@ -247,6 +253,20 @@ public sealed class KissTncService : IKissTncService
         var ble = new BluetoothBleKissTransport(clone);
         await ble.OpenAsync(cancellationToken).ConfigureAwait(false);
         return ble;
+    }
+
+    /// <summary>Stick BleGatt in settings so Auto reconnects do not re-probe Classic SPP.</summary>
+    private void PersistBluetoothLink(BluetoothLinkKind link)
+    {
+        try
+        {
+            _settings.Current.Tnc.BluetoothLink = link;
+            _settings.Save();
+        }
+        catch
+        {
+            // in-memory link on clone is enough for this connect
+        }
     }
 
     public async Task DisconnectAsync()

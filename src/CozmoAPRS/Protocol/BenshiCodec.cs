@@ -31,18 +31,48 @@ public sealed class BenshiCodec
     public static byte[] BuildRegisterHtStatusChanged() =>
         BuildMessage(CmdRegisterNotification, [(byte)EventHtStatusChanged]);
 
-    /// <summary>UV-PRO / UV-50 / Benshi sibling device names.</summary>
+    /// <summary>
+    /// UV-PRO / UV-50 Pro / Benshi sibling names. Normalizes punctuation so
+    /// "UV‐PRO" (unicode hyphen), "UV_PRO", "uv pro" all match.
+    /// </summary>
     public static bool LooksLikeBenshiName(string? deviceName)
     {
-        var name = (deviceName ?? string.Empty).Trim();
-        if (name.Length == 0)
+        var raw = (deviceName ?? string.Empty).Trim();
+        if (raw.Length == 0)
             return false;
 
-        return Contains(name, "UV-PRO") || Contains(name, "UVPRO") || Contains(name, "UV PRO") ||
-               Contains(name, "UV-50") || Contains(name, "UV50") || Contains(name, "UV 50") ||
-               Contains(name, "BTECH") || Contains(name, "Benshi") ||
-               Contains(name, "VR-N76") || Contains(name, "VRN76") ||
-               Contains(name, "GA-5WB") || Contains(name, "GA5WB");
+        // Strip every non-alphanumeric so hyphens/dashes/underscores/spaces cannot miss.
+        var n = NormalizeAlphanumeric(raw);
+        if (n.Length == 0)
+            return false;
+
+        return n.Contains("UVPRO", StringComparison.Ordinal) ||
+               n.Contains("UV50", StringComparison.Ordinal) ||
+               n.Contains("BTECH", StringComparison.Ordinal) ||
+               n.Contains("BENSHI", StringComparison.Ordinal) ||
+               n.Contains("VRN76", StringComparison.Ordinal) ||
+               n.Contains("VRN7500", StringComparison.Ordinal) ||
+               n.Contains("GA5WB", StringComparison.Ordinal) ||
+               n.Contains("GMRSPRO", StringComparison.Ordinal);
+    }
+
+    /// <summary>Uppercase A–Z / 0–9 only (drops unicode dashes, spaces, underscores).</summary>
+    public static string NormalizeAlphanumeric(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        Span<char> buf = stackalloc char[value.Length];
+        var w = 0;
+        foreach (var ch in value)
+        {
+            if (ch is >= 'a' and <= 'z')
+                buf[w++] = (char)(ch - 32);
+            else if (ch is >= 'A' and <= 'Z' || ch is >= '0' and <= '9')
+                buf[w++] = ch;
+        }
+
+        return w == 0 ? string.Empty : new string(buf[..w]);
     }
 
     /// <summary>Encode one AX.25 UI frame into one or more HT_SEND_DATA GATT messages (atomic).</summary>
@@ -140,9 +170,6 @@ public sealed class BenshiCodec
         body.CopyTo(msg.AsSpan(HeaderBytes));
         return msg;
     }
-
-    private static bool Contains(string hay, string needle) =>
-        hay.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static int ReadU16(ReadOnlySpan<byte> b, int at) =>
         (b[at] << 8) | b[at + 1];
