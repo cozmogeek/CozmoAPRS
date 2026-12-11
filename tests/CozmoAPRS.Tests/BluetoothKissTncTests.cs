@@ -92,6 +92,25 @@ public class BluetoothKissTncTests
     }
 
     [Fact]
+    public void TncDebugLogging_DefaultsOff_AndPersistsWhenEnabled()
+    {
+        Assert.False(new TncSettings().DebugLogging);
+
+        var settings = TestSettings.Create();
+        Assert.False(settings.Current.Tnc.DebugLogging);
+
+        var vm = new TncConfigViewModel(settings, new FakeBluetoothCatalog([]));
+        Assert.False(vm.DebugLogging);
+
+        vm.DebugLogging = true;
+        Assert.True(vm.TryApply(out var error), error);
+        Assert.True(settings.Current.Tnc.DebugLogging);
+
+        var reloaded = new TncConfigViewModel(settings, new FakeBluetoothCatalog([]));
+        Assert.True(reloaded.DebugLogging);
+    }
+
+    [Fact]
     public void TryApply_SerialMode_StillRequiresComPort_NotBluetoothAddress()
     {
         var settings = TestSettings.Create();

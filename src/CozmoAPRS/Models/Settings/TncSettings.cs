@@ -60,6 +60,12 @@ public sealed class TncSettings
     /// <summary>Seconds to wait before auto-reconnect after a drop or failed connect (default 5).</summary>
     public int ReconnectDelaySeconds { get; set; } = 5;
 
+    /// <summary>
+    /// When true, write verbose Bluetooth/TNC diagnostics to the Log (probes, TX byte details, tips).
+    /// Default off — normal connect / TX OK / errors still log.
+    /// </summary>
+    public bool DebugLogging { get; set; }
+
     // Serial KISS
     public string ComPort { get; set; } = string.Empty;
     public int BaudRate { get; set; } = 9600;

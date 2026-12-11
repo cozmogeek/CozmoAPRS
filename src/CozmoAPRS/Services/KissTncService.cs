@@ -133,38 +133,37 @@ public sealed class KissTncService : IKissTncService
 
             if (transport is BluetoothBleKissTransport ble)
             {
+                RaiseConnectionFailed($"TNC: connected — {ble.EndpointDescription}");
                 if (ble.IsBenshiProfile)
                 {
-                    RaiseConnectionFailed(
-                        $"TNC: Benshi BLE up — {ble.EndpointDescription} " +
-                        "(UV-PRO/UV-50: HT_SEND_DATA AX.25, not KISS; Classic SPP skipped).");
+                    RaiseTncDebug(
+                        "TNC: Benshi BLE (UV-PRO/UV-50: HT_SEND_DATA AX.25, not KISS; Classic SPP skipped).");
                 }
                 else
                 {
-                    RaiseConnectionFailed(
-                        $"TNC: BLE KISS up — {ble.EndpointDescription} " +
-                        $"(chunk≤{BluetoothBleKissTransport.RadtelUartMaxChunkBytes}B if Radtel/Ferrite UART).");
+                    RaiseTncDebug(
+                        $"TNC: BLE KISS detail — chunk≤{BluetoothBleKissTransport.RadtelUartMaxChunkBytes}B if Radtel/Ferrite UART.");
                 }
 
                 if (BluetoothBleKissTransport.LooksLikeFerriteUartBridge(clone.BluetoothDeviceName))
                 {
-                    RaiseConnectionFailed(
+                    RaiseTncDebug(
                         "TNC: Ferrite BLE KISS (FFE1 UART / FF31). " +
                         "MENU 0 5 3=KISS (not only On), port Bluetooth, Ferrite ≥0.9.10. " +
                         "Radtel modules are often BLE-only — use BleGatt (Auto only probes Classic briefly).");
                 }
                 else if (ble.WarnStockFirmwareMayNotTransmit)
                 {
-                    RaiseConnectionFailed(
+                    RaiseTncDebug(
                         "TNC: Stock Radtel BLE often accepts KISS writes without keying PTT (RX-only). " +
                         "Ferrite ≥0.9.10 with MENU KISS + Bluetooth may TX over BLE GATT.");
                 }
             }
             else if (transport is BluetoothKissTransport)
             {
-                RaiseConnectionFailed(
-                    $"TNC: Classic SPP KISS up — {transport.EndpointDescription}. " +
-                    "Ferrite: MENU 0 5 3=KISS, 0 5 8=Bluetooth, 0 9 2 1=BT On.");
+                RaiseConnectionFailed($"TNC: connected — {transport.EndpointDescription}");
+                RaiseTncDebug(
+                    "TNC: Classic SPP KISS. Ferrite: MENU 0 5 3=KISS, 0 5 8=Bluetooth, 0 9 2 1=BT On.");
             }
 
             _readLoop = Task.Run(() => ReadLoopAsync(cts.Token), cts.Token);
@@ -203,7 +202,7 @@ public sealed class KissTncService : IKissTncService
         {
             if (link != BluetoothLinkKind.BleGatt)
             {
-                RaiseConnectionFailed(
+                RaiseTncDebug(
                     "TNC: UV-PRO/UV-50 / Benshi → BleGatt only (skipping Classic SPP; no RFCOMM).");
                 PersistBluetoothLink(BluetoothLinkKind.BleGatt);
             }
@@ -232,13 +231,13 @@ public sealed class KissTncService : IKissTncService
         // never cancels the parent token used for BLE open.
         try
         {
-            RaiseConnectionFailed(
+            RaiseTncDebug(
                 $"TNC: Auto — Classic SPP probe (≤{BluetoothKissTransport.ClassicSppProbeTimeoutMs}ms)…");
             using var sppCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             sppCts.CancelAfter(BluetoothKissTransport.ClassicSppProbeTimeoutMs);
             var spp = new BluetoothKissTransport(clone);
             await spp.OpenAsync(sppCts.Token, fastFail: true).ConfigureAwait(false);
-            RaiseConnectionFailed($"TNC: Classic SPP connected — {spp.EndpointDescription}");
+            RaiseTncDebug($"TNC: Classic SPP connected — {spp.EndpointDescription}");
             return spp;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -246,7 +245,7 @@ public sealed class KissTncService : IKissTncService
             var reason = ex is OperationCanceledException
                 ? "timed out / no RFCOMM"
                 : ex.Message;
-            RaiseConnectionFailed($"TNC: Classic SPP unavailable ({reason}); opening BLE GATT…");
+            RaiseTncDebug($"TNC: Classic SPP unavailable ({reason}); opening BLE GATT…");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -298,14 +297,15 @@ public sealed class KissTncService : IKissTncService
         // Benshi (UV-PRO): raw AX.25 in HT_SEND_DATA — no KISS / no TXDELAY.
         if (transport is BluetoothBleKissTransport { IsBenshiProfile: true } benshiTx)
         {
-            RaiseConnectionFailed(
+            RaiseTncDebug(
                 $"TNC TX → {_endpoint}: AX.25 {ax25Frame.Length}B via Benshi HT_SEND_DATA…");
             try
             {
                 await benshiTx.WriteAsync(ax25Frame, cancellationToken).ConfigureAwait(false);
                 _lastActivityUtc = UtcTimestamp.Now;
-                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: {benshiTx.LastWriteSummary}");
-                RaiseConnectionFailed(benshiTx.GetPostTxHint());
+                RaiseConnectionFailed($"TNC TX OK → {_endpoint}");
+                RaiseTncDebug($"TNC TX detail: {benshiTx.LastWriteSummary}");
+                RaiseTncDebug(benshiTx.GetPostTxHint());
             }
             catch (Exception ex)
             {
@@ -326,7 +326,7 @@ public sealed class KissTncService : IKissTncService
             ? KissFraming.EncodeWithTxDelay(ax25Frame.Span, KissFraming.DefaultTxDelayUnits, kissPort)
             : KissFraming.Encode(ax25Frame.Span, kissPort);
 
-        RaiseConnectionFailed(
+        RaiseTncDebug(
             $"TNC TX → {_endpoint}: {kiss.Length}B KISS " +
             $"(AX.25 {ax25Frame.Length}B{(useTxDelay ? $", TXDELAY {KissFraming.DefaultTxDelayUnits * 10}ms" : "")})…");
 
@@ -335,14 +335,15 @@ public sealed class KissTncService : IKissTncService
             await transport.WriteAsync(kiss, cancellationToken).ConfigureAwait(false);
             _lastActivityUtc = UtcTimestamp.Now;
 
+            RaiseConnectionFailed($"TNC TX OK → {_endpoint}");
             if (transport is BluetoothBleKissTransport ble)
             {
-                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: {ble.LastWriteSummary}");
-                RaiseConnectionFailed(ble.GetPostTxHint());
+                RaiseTncDebug($"TNC TX detail: {ble.LastWriteSummary}");
+                RaiseTncDebug(ble.GetPostTxHint());
             }
             else
             {
-                RaiseConnectionFailed($"TNC TX OK → {_endpoint}: wrote {kiss.Length}B KISS (Classic SPP).");
+                RaiseTncDebug($"TNC TX detail: wrote {kiss.Length}B KISS (Classic SPP).");
             }
         }
         catch (Exception ex)
@@ -469,6 +470,13 @@ public sealed class KissTncService : IKissTncService
     private void RaiseConnectionFailed(string message) =>
         ConnectionFailed?.Invoke(this, message);
 
+    /// <summary>Verbose Bluetooth/TNC diagnostics — only when TNC Config “TNC debug logging” is on.</summary>
+    private void RaiseTncDebug(string message)
+    {
+        if (_settings.Current.Tnc.DebugLogging)
+            RaiseConnectionFailed(message);
+    }
+
     private async Task CleanupAsync()
     {
         var transport = _transport;
@@ -517,6 +525,7 @@ public sealed class KissTncService : IKissTncService
         KissTxPort = src.KissTxPort,
         AutoReconnect = src.AutoReconnect,
         ReconnectDelaySeconds = src.ReconnectDelaySeconds,
+        DebugLogging = src.DebugLogging,
         ComPort = src.ComPort,
         BaudRate = src.BaudRate,
         DataBits = src.DataBits,

@@ -141,6 +141,12 @@
                                    Opacity="0.75"
                                    FontSize="12"
                                    Text="Wait this long after a failed connect or unexpected drop before retrying. Default 5. Failures are written to the Log." />
+                        <CheckBox Content="TNC debug logging"
+                                  IsChecked="{Binding DebugLogging}" />
+                        <TextBlock TextWrapping="Wrap"
+                                   Opacity="0.75"
+                                   FontSize="12"
+                                   Text="Off by default. When on, Log also shows Bluetooth probe steps, TX byte details, and radio tips. Connect / TX OK / errors always log." />
                     </StackPanel>
                 </Border>
             </StackPanel>
