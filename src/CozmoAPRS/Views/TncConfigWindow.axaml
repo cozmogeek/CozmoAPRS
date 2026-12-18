@@ -146,7 +146,7 @@
                         <TextBlock TextWrapping="Wrap"
                                    Opacity="0.75"
                                    FontSize="12"
-                                   Text="Off by default. When on, Log also shows Bluetooth probe steps, TX byte details, and radio tips. Connect / TX OK / errors always log." />
+                                   Text="Off by default. When on, Log also shows Bluetooth probe steps, TX OK / byte details, and radio tips. Connect and errors always log." />
                     </StackPanel>
                 </Border>
             </StackPanel>

@@ -62,7 +62,7 @@ public sealed class TncSettings
 
     /// <summary>
     /// When true, write verbose Bluetooth/TNC diagnostics to the Log (probes, TX byte details, tips).
-    /// Default off — normal connect / TX OK / errors still log.
+    /// Default off — normal connect / errors still log. TX OK is debug-only.
     /// </summary>
     public bool DebugLogging { get; set; }
 

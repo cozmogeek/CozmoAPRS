@@ -303,7 +303,7 @@ public sealed class KissTncService : IKissTncService
             {
                 await benshiTx.WriteAsync(ax25Frame, cancellationToken).ConfigureAwait(false);
                 _lastActivityUtc = UtcTimestamp.Now;
-                RaiseConnectionFailed($"TNC TX OK → {_endpoint}");
+                RaiseTncDebug($"TNC TX OK → {_endpoint}");
                 RaiseTncDebug($"TNC TX detail: {benshiTx.LastWriteSummary}");
                 RaiseTncDebug(benshiTx.GetPostTxHint());
             }
@@ -335,7 +335,7 @@ public sealed class KissTncService : IKissTncService
             await transport.WriteAsync(kiss, cancellationToken).ConfigureAwait(false);
             _lastActivityUtc = UtcTimestamp.Now;
 
-            RaiseConnectionFailed($"TNC TX OK → {_endpoint}");
+            RaiseTncDebug($"TNC TX OK → {_endpoint}");
             if (transport is BluetoothBleKissTransport ble)
             {
                 RaiseTncDebug($"TNC TX detail: {ble.LastWriteSummary}");
@@ -470,7 +470,7 @@ public sealed class KissTncService : IKissTncService
     private void RaiseConnectionFailed(string message) =>
         ConnectionFailed?.Invoke(this, message);
 
-    /// <summary>Verbose Bluetooth/TNC diagnostics — only when TNC Config “TNC debug logging” is on.</summary>
+    /// <summary>Verbose Bluetooth/TNC diagnostics and TX success — only when TNC debug logging is on.</summary>
     private void RaiseTncDebug(string message)
     {
         if (_settings.Current.Tnc.DebugLogging)
